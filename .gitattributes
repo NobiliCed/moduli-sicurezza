@@ -1,0 +1,5 @@
+# fine riga LF nel repository e sul server (gli script bash non funzionano con CRLF)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ttf binary

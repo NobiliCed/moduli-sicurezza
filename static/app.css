@@ -1,0 +1,109 @@
+/* Moduli sicurezza NOBILI — integrazioni ad atlante.css (che resta invariato).
+   Solo token del sistema grafico: niente colori scritti a mano. */
+
+body{margin:0}
+main{max-width:1180px}
+main.narrow{max-width:760px}
+
+/* Pagine nella testata: stessi stili dei nav button di Atlante, ma con link */
+nav a{border:0;background:none;padding:15px 12px 13px;cursor:pointer;color:var(--ash);border-bottom:2px solid transparent;margin-bottom:-1px;text-decoration:none;
+  font-size:var(--fs-label);letter-spacing:.12em;text-transform:uppercase;font-weight:500;white-space:nowrap}
+nav a:first-child{padding-left:0}
+nav a[aria-current="true"]{color:var(--ink);border-bottom:3px solid var(--peach);margin-bottom:-2px}
+nav a:hover{color:var(--ink)}
+.top-row2{padding-bottom:0}
+.mode form{display:inline}
+.brand h1 a{text-decoration:none}
+.brand h1 .lt{font-weight:300;color:var(--soft);font-size:inherit;letter-spacing:inherit;text-transform:none}
+.mmenu[hidden]{display:none}
+.mmenu-list a{display:block;text-decoration:none;padding:13px 10px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:var(--stone);border-radius:8px}
+.mmenu-list a[aria-current="true"]{background:var(--peach-soft);color:var(--ink)}
+
+/* Titoli di pagina */
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.page-head h2{font-size:26px;letter-spacing:-.035em}
+.page-head p{margin:6px 0 0;max-width:68ch}
+.eyebrow{display:block;margin-bottom:6px}
+
+/* Moduli */
+.panel h3{margin:0}
+.panel-head h3{color:var(--ink)}
+.fgrid.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fgrid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:720px){.fgrid.c4{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){.fgrid.c2,.fgrid.c4{grid-template-columns:1fr}}
+.field .hint{margin-top:-2px}
+.field textarea{width:100%}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px 18px}
+.checks.wide{grid-template-columns:1fr}
+.check{align-items:flex-start;line-height:1.4;cursor:pointer}
+.check input{width:16px;height:16px;margin:1px 0 0;flex:none;accent-color:var(--ink)}
+.check input[type=text]{width:auto;height:32px;accent-color:auto;margin:-6px 0 0}
+.subhead{margin:4px 0 -4px}
+
+/* Scelte Sì/No (componente .scale di Atlante) */
+.scale{max-width:220px}
+.scale label{position:relative;min-width:0}
+.scale span{min-height:38px;display:grid;place-items:center;padding:0 10px}
+.scale input:checked+span{font-weight:500}
+.yesno{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+
+/* Righe ripetibili (lavoratori, personale, azioni) */
+.righe{display:grid;gap:8px}
+.riga-din{grid-template-columns:1fr auto;align-items:end;gap:10px}
+.riga-din .fgrid{gap:10px}
+.riga-din .rimuovi{margin-bottom:2px}
+.aggiungi{justify-self:start}
+
+/* Conferma finale e pulsanti */
+.conferma{padding:14px 16px;border-left:2px solid var(--peach);background:var(--surface-2);border-radius:0 var(--r-sm) var(--r-sm) 0}
+.form-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.form-foot .who{font-size:12px;color:var(--ash)}
+
+/* Home */
+.moduli{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.modulo{display:grid;gap:14px;align-content:space-between}
+.modulo h3{font-size:20px;font-weight:700;letter-spacing:-.025em;text-transform:none;color:var(--ink)}
+.modulo p{margin:0;color:var(--stone)}
+
+/* Archivio */
+.toolbar form{display:flex;gap:10px;flex-wrap:wrap;align-items:center;flex:1 1 auto}
+.toolbar .spacer{flex:1}
+.seg a{display:inline-block;border:0;background:none;padding:5px 12px;border-radius:99px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:600;color:var(--stone);text-decoration:none;line-height:1.2}
+.seg a[aria-current="true"]{background:var(--ink);color:var(--paper)}
+main table td:first-child{min-width:0}
+td .cname a{text-decoration:none}
+tbody tr.click:hover .cname{text-decoration:underline;text-underline-offset:4px}
+.chip.inf{background:var(--peach-soft);border-color:var(--peach);color:var(--ink)}
+.kpi a{text-decoration:none}
+
+/* Dettaglio */
+.kv{grid-template-columns:minmax(150px,220px) 1fr}
+.kv dt{font-size:var(--fs-label);letter-spacing:.12em;text-transform:uppercase;font-weight:500;padding-top:2px}
+.kv dd{white-space:pre-wrap}
+.ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 18px;font-size:13px}
+.ticks span{display:flex;gap:8px;align-items:center;color:var(--ash)}
+.ticks span::before{content:"";width:10px;height:10px;border:1px solid var(--ash);border-radius:2px;flex:none}
+.ticks span.on{color:var(--ink)}
+.ticks span.on::before{background:var(--ink);border-color:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ash);margin-top:8px}
+.meta b{color:var(--ink);font-weight:500}
+
+/* Accesso */
+.login{max-width:420px;margin:6vh auto 0;width:100%}
+.login form{display:grid;gap:14px}
+.login .btn.primary{width:100%;min-height:44px}
+
+@media (max-width:720px){
+  .page-head h2{font-size:22px}
+  .riga-din{grid-template-columns:1fr}
+  .riga-din .rimuovi{justify-self:start}
+  .form-foot{flex-direction:column-reverse;align-items:stretch}
+  .form-foot .btn{width:100%}
+}
+
+@media print{
+  .top,.no-print,.actions{display:none!important}
+  body{background:#fff}
+  .panel{break-inside:avoid;border-color:#ddd}
+}

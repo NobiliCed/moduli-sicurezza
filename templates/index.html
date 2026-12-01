@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="lbl muted eyebrow">Sistema di gestione integrato · UNI EN ISO 14001 e UNI ISO 45001</span>
+    <h2>Moduli <span class="lt">sicurezza e ambiente</span></h2>
+    <p class="muted">Compila online le schede di addestramento e le segnalazioni di infortuni, incidenti, quasi incidenti e malori. Le schede vengono registrate con il tuo nome utente.</p>
+  </div>
+</div>
+
+{% if inviato %}
+<div class="banner">Scheda n. {{ inviato }} inviata correttamente, grazie.</div>
+{% endif %}
+
+<div class="moduli">
+  <section class="panel modulo">
+    <div>
+      <span class="chip">DoAS 02-08</span>
+      <h3 style="margin-top:12px">Scheda di addestramento</h3>
+      <p>Formazione sul lavoro: affiancamento, attrezzature e fasi illustrate, esito dell'addestramento.</p>
+    </div>
+    <div><a class="btn" href="{{ url_for('addestramento') }}">Compila scheda</a></div>
+  </section>
+  <section class="panel modulo">
+    <div>
+      <span class="chip">DoAS 08-02</span>
+      <h3 style="margin-top:12px">Infortuni e incidenti</h3>
+      <p>Rilevazione di infortuni, incidenti, quasi incidenti, malori e incidenti ambientali, con le azioni correttive.</p>
+    </div>
+    <div><a class="btn" href="{{ url_for('infortuni') }}">Compila scheda</a></div>
+  </section>
+  <section class="panel modulo">
+    <div>
+      <span class="chip">{{ 'Amministratore' if utente.admin else 'Caporeparto' }}</span>
+      {% if utente.admin %}
+      <h3 style="margin-top:12px">Archivio schede</h3>
+      <p>Consulta, modifica, elimina ed esporta in PDF o CSV tutte le schede compilate.</p>
+      {% else %}
+      <h3 style="margin-top:12px">Le mie schede</h3>
+      <p>Consulta, correggi e scarica in PDF le schede che hai compilato.</p>
+      {% endif %}
+    </div>
+    <div><a class="btn" href="{{ url_for('archivio') }}">{{ 'Apri archivio' if utente.admin else 'Apri le mie schede' }}</a></div>
+  </section>
+</div>
+{% endblock %}

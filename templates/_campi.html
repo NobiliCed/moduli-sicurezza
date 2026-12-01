@@ -1,0 +1,37 @@
+{# Macro per i campi dei moduli: ripopolano i valori da "d" (dati della scheda) #}
+
+{% macro testo(nome, etichetta, d, tipo='text', required=false, extra='') -%}
+<div class="field">
+  <label for="f_{{ nome }}">{{ etichetta }}</label>
+  <input type="{{ tipo }}" id="f_{{ nome }}" name="{{ nome }}" value="{{ d.get(nome, '') }}"{% if required %} required{% endif %} {{ extra|safe }}>
+</div>
+{%- endmacro %}
+
+{% macro area(nome, etichetta, d, placeholder='') -%}
+<div class="field">
+  <label for="f_{{ nome }}">{{ etichetta }}</label>
+  <textarea id="f_{{ nome }}" name="{{ nome }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}>{{ d.get(nome, '') }}</textarea>
+</div>
+{%- endmacro %}
+
+{% macro sino(nome, etichetta, d) -%}
+<div class="field">
+  <span class="flabel">{{ etichetta }}</span>
+  <div class="scale" role="radiogroup" aria-label="{{ etichetta }}">
+    <label><input type="radio" name="{{ nome }}" value="si"{% if d.get(nome) == 'si' %} checked{% endif %}><span>Sì</span></label>
+    <label><input type="radio" name="{{ nome }}" value="no"{% if d.get(nome) == 'no' %} checked{% endif %}><span>No</span></label>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro spunta(nome, valore, etichetta, d) -%}
+<label class="check"><input type="checkbox" name="{{ nome }}" value="{{ valore }}"{% if valore in d.get(nome, []) %} checked{% endif %}> <span>{{ etichetta }}</span></label>
+{%- endmacro %}
+
+{% macro scelta(nome, valore, etichetta, d) -%}
+<label class="check"><input type="radio" name="{{ nome }}" value="{{ valore }}"{% if d.get(nome) == valore %} checked{% endif %}> <span>{{ etichetta }}</span></label>
+{%- endmacro %}
+
+{% macro csrf() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}

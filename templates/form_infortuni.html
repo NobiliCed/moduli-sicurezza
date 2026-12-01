@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% import "_campi.html" as c with context %}
+{% block title %}Infortuni e incidenti{% endblock %}
+
+{% macro riga_persona(p) -%}
+<div class="ct-row riga-din">
+  <div class="fgrid c4">
+    <div class="field"><label>Nominativo</label><input type="text" name="pc_nominativo[]" value="{{ p.get('nominativo', '') }}"></div>
+    <div class="field"><label>Reparto</label><input type="text" name="pc_reparto[]" value="{{ p.get('reparto', '') }}"></div>
+    <div class="field"><label>Mansione</label><input type="text" name="pc_mansione[]" value="{{ p.get('mansione', '') }}"></div>
+    <div class="field"><label>Ruolo nell'accaduto</label><input type="text" name="pc_ruolo[]" value="{{ p.get('ruolo', '') }}"></div>
+  </div>
+  <button type="button" class="btn ghost sm rimuovi">Rimuovi</button>
+</div>
+{%- endmacro %}
+
+{% macro riga_azione(a) -%}
+<div class="ct-row riga-din">
+  <div class="fgrid">
+    <div class="field"><label>Descrizione</label><input type="text" name="az_descrizione[]" value="{{ a.get('descrizione', '') }}"></div>
+    <div class="field"><label>Tempi di attuazione</label><input type="text" name="az_tempi[]" value="{{ a.get('tempi', '') }}"></div>
+    <div class="field"><label>Responsabile</label><input type="text" name="az_responsabile[]" value="{{ a.get('responsabile', '') }}"></div>
+  </div>
+  <button type="button" class="btn ghost sm rimuovi">Rimuovi</button>
+</div>
+{%- endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="lbl muted eyebrow">DoAS 08-02{% if riga %} · modifica scheda n. {{ riga.id }}{% endif %}</span>
+    <h2>Rilevazione infortuni <span class="lt">incidenti, quasi incidenti, malori</span></h2>
+  </div>
+</div>
+
+<form method="POST" action="{{ url_for('modifica', modulo_id=riga.id) if riga else url_for('infortuni') }}" style="display:grid;gap:24px">
+  {{ c.csrf() }}
+
+  <section class="panel">
+    <div class="panel-head"><h3>Tipologia evento</h3></div>
+    <div class="fgrid">
+      {{ c.testo('data', 'Data', d if d else {'data': oggi}, 'date', true) }}
+    </div>
+    <div class="yesno">
+      {% for chiave, etichetta in E.TIPI_EVENTO %}{{ c.sino(chiave, etichetta, d) }}{% endfor %}
+    </div>
+    <div class="fgrid c2">
+      {{ c.testo('tipologia_incidente', 'Tipologia incidente', d) }}
+    </div>
+    <span class="flabel subhead">Matrice ambientale interessata</span>
+    <div class="checks">
+      {% for valore, etichetta in E.MATRICI.items() %}{{ c.spunta('matrice_ambientale', valore, etichetta, d) }}{% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Dati dell'accaduto</h3></div>
+    <div class="fgrid c2">
+      {{ c.testo('nominativo_coinvolto', 'Nominativo del coinvolto', d) }}
+      {{ c.testo('mansione_reparto', 'Mansione/Reparto', d) }}
+    </div>
+    <div class="fgrid">
+      {{ c.testo('data_accaduto', "Data dell'accaduto", d, 'date') }}
+      {{ c.testo('ora_accaduto', "Ora dell'accaduto", d, 'time') }}
+      {{ c.testo('luogo', 'Luogo', d) }}
+    </div>
+    <div class="fgrid c2">
+      {{ c.testo('tipo_lavorazione', 'Tipo di lavorazione svolta', d) }}
+      {{ c.sino('lavoro_abituale', 'Lavoro abituale', d) }}
+    </div>
+    {{ c.area('descrizione_accaduto', "Descrizione dell'accaduto", d) }}
+    <div class="fgrid c2">
+      {{ c.testo('lesioni', 'Lesioni', d) }}
+      {{ c.testo('giorni_infortunio', 'Giorni di infortunio o malattia', d, 'number', false, 'min="0"') }}
+    </div>
+    <div class="yesno">
+      {{ c.sino('abbandonato_posto', 'Ha abbandonato il posto di lavoro', d) }}
+      {{ c.sino('pronto_soccorso', 'Inviato al pronto soccorso', d) }}
+      {{ c.sino('medicato_azienda', 'Medicato in azienda', d) }}
+      {{ c.sino('dpi_indossati', 'DPI correttamente indossati', d) }}
+    </div>
+    <div class="fgrid c2">
+      {{ c.testo('dpi_quali', 'Quali DPI', d) }}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Personale coinvolto</h3><span class="hint">Una riga per persona</span></div>
+    <div class="righe" id="personale">
+      {% for p in (d.get('personale_coinvolto') or [{}]) %}{{ riga_persona(p) }}{% endfor %}
+    </div>
+    <button type="button" class="btn sm aggiungi" data-aggiungi="personale">+ Aggiungi persona</button>
+    <template id="tpl-personale">{{ riga_persona({}) }}</template>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Azioni correttive</h3></div>
+    <div class="righe" id="azioni">
+      {% for a in (d.get('azioni_correttive') or [{}]) %}{{ riga_azione(a) }}{% endfor %}
+    </div>
+    <button type="button" class="btn sm aggiungi" data-aggiungi="azioni">+ Aggiungi azione</button>
+    <template id="tpl-azioni">{{ riga_azione({}) }}</template>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Note e riferimenti aziendali coinvolti</h3></div>
+    {{ c.area('note', 'Note', d) }}
+    <div class="fgrid c2">
+      {{ c.testo('datore_lavoro', 'Datore di lavoro', d) }}
+      {{ c.testo('resp_personale', 'Resp. Personale', d) }}
+      {{ c.testo('dirigente', 'Dirigente', d) }}
+      {{ c.testo('rspp', 'RSPP', d) }}
+    </div>
+    {% set rls = d.get('rls') or [] %}
+    <div class="fgrid">
+      {% for i in range(3) %}
+      <div class="field"><label>RLS {{ i + 1 }}</label><input type="text" name="rls[]" value="{{ rls[i] if rls|length > i else '' }}"></div>
+      {% endfor %}
+    </div>
+    <label class="check conferma">
+      <input type="checkbox" name="conferma_condivisione" required{% if d.get('conferma_condivisione') %} checked{% endif %}>
+      <span>Confermo che la presente scheda è stata condivisa con i riferimenti sopra indicati (in sostituzione della firma).</span>
+    </label>
+  </section>
+
+  <div class="form-foot">
+    <a class="btn ghost" href="{{ url_for('dettaglio', modulo_id=riga.id) if riga else url_for('index') }}">Annulla</a>
+    <span class="who">{% if riga %}Compilata da {{ riga.compilato_da_nome or riga.compilato_da or 'utente non registrato' }}{% else %}Verrà registrata a nome di <b>{{ utente.nome }}</b>{% endif %}</span>
+    <button type="submit" class="btn primary">{{ 'Salva modifiche' if riga else 'Invia scheda' }}</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='moduli.js') }}"></script>{% endblock %}

@@ -1,0 +1,73 @@
+# Moduli sicurezza e ambiente (infortuni / addestramento)
+#   Installazione e aggiornamenti:  sudo bash deploy/docker/installa_docker.sh   (dal pacchetto)
+#   Avvio manuale:                  docker compose up -d --build
+#   → https://APP_HOST/ tramite il reverse proxy Caddy (stack nobili-proxy, da avviare prima)
+#   Login unico Active Directory con Authelia (stack nobili-authldap): l'app legge Remote-User/Remote-Groups.
+#   Nessuna porta pubblicata sul server: l'app è raggiungibile solo dal proxy, il database solo dall'app.
+services:
+  app:
+    build: ./app
+    image: nobili-infortuni:latest
+    container_name: nobili-infortuni
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: db
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      SECRET_KEY_FILE: /run/secrets/secret_key
+    secrets:
+      - db_password
+      - secret_key
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - proxy
+      - interno
+
+  db:
+    image: mysql:8.4
+    container_name: nobili-infortuni-db
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --innodb-buffer-pool-size=256M
+    environment:
+      TZ: ${TZ:-Europe/Rome}
+      MYSQL_DATABASE: ${DB_NAME:-nob_infortuni}
+      MYSQL_USER: ${DB_USER:-nobili_app}
+      MYSQL_PASSWORD_FILE: /run/secrets/db_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/db_root_password
+    secrets:
+      - db_password
+      - db_root_password
+    volumes:
+      # dati del database: restano sul server tra un aggiornamento e l'altro
+      - ./data/mysql:/var/lib/mysql
+      # eseguito SOLO al primo avvio (cartella data/mysql vuota): import del dump dell'installazione precedente
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$(cat /run/secrets/db_root_password)\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    networks:
+      - interno
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
+  db_root_password:
+    file: ./secrets/db_root_password.txt
+  secret_key:
+    file: ./secrets/secret_key.txt
+
+networks:
+  # rete creata dallo stack nobili-proxy (Caddy): il proxy raggiunge l'app come  nobili-infortuni:8000
+  proxy:
+    external: true
+  # rete solo interna app <-> database (nessun accesso verso l'esterno)
+  interno:
+    internal: true

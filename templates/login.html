@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_campi.html" as c with context %}
+{% block title %}Accesso{% endblock %}
+{% block content %}
+<section class="panel login">
+  <div class="panel-head" style="display:block">
+    <span class="lbl muted eyebrow">Moduli sicurezza e ambiente</span>
+    <h2>Accesso <span class="lt">con l'utente Windows</span></h2>
+  </div>
+  {% if errore %}<div class="banner err">{{ errore }}</div>{% endif %}
+  <form method="POST" action="{{ url_for('login') }}">
+    {{ c.csrf() }}
+    <input type="hidden" name="next" value="{{ destinazione }}">
+    <div class="field">
+      <label for="username">Nome utente</label>
+      <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      <span class="hint">Lo stesso con cui accedi al PC, es. nome.cognome</span>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+    </div>
+    <button type="submit" class="btn primary">Accedi</button>
+  </form>
+</section>
+{% endblock %}

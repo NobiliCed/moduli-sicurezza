@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Archivio' if utente.admin else 'Le mie schede' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    {% if utente.admin %}
+    <span class="lbl muted eyebrow">Amministratore · tutte le schede</span>
+    <h2>Archivio <span class="lt">schede compilate</span></h2>
+    {% else %}
+    <span class="lbl muted eyebrow">Caporeparto · solo le schede compilate da te</span>
+    <h2>Le mie <span class="lt">schede</span></h2>
+    {% endif %}
+  </div>
+  <a class="btn sm" href="{{ url_for('esporta_csv') }}">{{ 'Esporta tutto in CSV' if utente.admin else 'Esporta le mie schede in CSV' }}</a>
+</div>
+
+{% if messaggio == 'eliminata' %}<div class="banner">Scheda eliminata.</div>{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><span class="lbl">Schede totali</span><span class="val num">{{ kpi.totale }}</span><span class="sub">{{ "dall'avvio del sito" if utente.admin else "compilate da te" }}</span></div>
+  <div class="kpi"><span class="lbl">Infortuni e incidenti</span><span class="val num">{{ kpi.infortuni }}</span><span class="sub">DoAS 08-02</span></div>
+  <div class="kpi"><span class="lbl">Addestramenti</span><span class="val num">{{ kpi.addestramento }}</span><span class="sub">DoAS 02-08</span></div>
+  <div class="kpi"><span class="lbl">Ultimi 30 giorni</span><span class="val num">{{ kpi.recenti }}</span><span class="sub">schede inviate</span></div>
+</div>
+
+<section class="panel">
+  <div class="toolbar">
+    <span class="seg" role="tablist">
+      <a href="{{ url_for('archivio', q=testo_filtro or None) }}"{% if not tipo_filtro %} aria-current="true"{% endif %}>Tutte</a>
+      <a href="{{ url_for('archivio', tipo='infortuni', q=testo_filtro or None) }}"{% if tipo_filtro == 'infortuni' %} aria-current="true"{% endif %}>Infortuni</a>
+      <a href="{{ url_for('archivio', tipo='addestramento', q=testo_filtro or None) }}"{% if tipo_filtro == 'addestramento' %} aria-current="true"{% endif %}>Addestramento</a>
+    </span>
+    <form method="GET" action="{{ url_for('archivio') }}">
+      {% if tipo_filtro %}<input type="hidden" name="tipo" value="{{ tipo_filtro }}">{% endif %}
+      <input type="search" name="q" value="{{ testo_filtro }}" placeholder="{{ 'Cerca reparto, riepilogo o compilatore' if utente.admin else 'Cerca reparto o riepilogo' }}" style="flex:1 1 260px">
+      <button type="submit" class="btn sm">Cerca</button>
+      {% if tipo_filtro or testo_filtro %}<a class="btn ghost sm" href="{{ url_for('archivio') }}">Annulla filtri</a>{% endif %}
+    </form>
+  </div>
+
+  {% if righe %}
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr><th class="r">N.</th><th>Riepilogo</th><th>Tipo</th><th>Data evento</th><th>Reparto</th>{% if utente.admin %}<th>Compilata da</th>{% endif %}<th>Inviata il</th></tr>
+      </thead>
+      <tbody>
+        {% for r in righe %}
+        <tr class="click" data-href="{{ url_for('dettaglio', modulo_id=r.id) }}">
+          <td class="r num muted">{{ r.id }}</td>
+          <td><span class="cname"><a href="{{ url_for('dettaglio', modulo_id=r.id) }}">{{ r.riepilogo or '-' }}</a></span></td>
+          <td>{% if r.tipo == 'infortuni' %}<span class="chip inf">Infortuni</span>{% else %}<span class="chip">Addestramento</span>{% endif %}</td>
+          <td class="num">{{ r.data_evento|data_it }}</td>
+          <td>{{ r.reparto or '' }}</td>
+          {% if utente.admin %}<td>{{ r.compilato_da_nome or r.compilato_da or '' }}</td>{% endif %}
+          <td class="num muted">{{ r.data_invio|data_it }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty">
+    <strong>Nessuna scheda trovata</strong>
+    <span>{% if tipo_filtro or testo_filtro %}Nessuna scheda corrisponde ai filtri.{% else %}Le schede compilate compariranno qui.{% endif %}</span>
+    {% if tipo_filtro or testo_filtro %}<a class="btn" href="{{ url_for('archivio') }}">Annulla filtri</a>{% endif %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

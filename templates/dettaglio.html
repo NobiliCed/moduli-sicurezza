@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% import "_campi.html" as c with context %}
+{% block title %}Scheda n. {{ riga.id }}{% endblock %}
+
+{% macro kv(etichetta, valore) -%}
+<dt>{{ etichetta }}</dt><dd>{{ valore if valore not in (None, '', []) else '—' }}</dd>
+{%- endmacro %}
+
+{% block content %}
+<p class="no-print" style="margin:0"><a class="btn ghost sm" href="{{ url_for('archivio') }}" style="padding-left:0">← {{ 'Archivio' if utente.admin else 'Le mie schede' }}</a></p>
+
+<div class="page-head">
+  <div>
+    <span class="lbl muted eyebrow">{{ E.TIPI_MODULO[riga.tipo][0] }} · scheda n. {{ riga.id }}</span>
+    {% if riga.tipo == 'addestramento' %}
+    <h2>Scheda di addestramento <span class="lt">{{ dati.mansione or dati.reparto }}</span></h2>
+    {% else %}
+    <h2>Rilevazione infortuni <span class="lt">{{ dati.nominativo_coinvolto or dati.tipologia_incidente }}</span></h2>
+    {% endif %}
+    <div class="meta">
+      <span>Inviata il <b>{{ riga.data_invio|data_it }}</b></span>
+      <span>Compilata da <b>{{ riga.compilato_da_nome or riga.compilato_da or 'non registrato' }}</b></span>
+      {% if riga.modificato_il %}<span>Modificata il <b>{{ riga.modificato_il|data_it }}</b> da <b>{{ riga.modificato_da }}</b></span>{% endif %}
+    </div>
+  </div>
+  <div class="actions no-print">
+    <a class="btn primary" href="{{ url_for('esporta_pdf', modulo_id=riga.id) }}">Scarica PDF</a>
+    <a class="btn" href="{{ url_for('modifica', modulo_id=riga.id) }}">Modifica</a>
+    {% if utente.admin %}
+    <form method="POST" action="{{ url_for('elimina', modulo_id=riga.id) }}" style="display:inline">
+      {{ c.csrf() }}
+      <button type="submit" class="btn danger" data-conferma="Conferma eliminazione">Elimina</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if messaggio == 'modificata' %}<div class="banner">Modifiche salvate.</div>{% endif %}
+
+{% if riga.tipo == 'addestramento' %}
+<div class="grid2">
+  <section class="panel">
+    <div class="panel-head"><h3>Dati generali</h3></div>
+    <dl class="kv">
+      {{ kv('Data compilazione', dati.data_compilazione|data_it) }}
+      {{ kv('Reparto', dati.reparto) }}
+      {{ kv('Mansione', dati.mansione) }}
+      {{ kv('Motivazione', dati.get('motivazione', [])|traduci('MOTIVAZIONI')) }}
+    </dl>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h3>Esito</h3></div>
+    <dl class="kv">
+      {{ kv('Esito', dati.esito|traduci('ESITI')) }}
+      {{ kv('Prescrizioni', dati.prescrizioni) }}
+      {{ kv('Conferma addestratore', 'Confermato (art. 37 c. 5 D.Lgs. 81/08)' if dati.conferma_addestratore else 'No') }}
+    </dl>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h3>Lavoratori in addestramento</h3></div>
+  {% if dati.lavoratori %}
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Lavoratore</th><th>Data assunzione</th><th>Note</th><th>Conferma ricezione</th></tr></thead>
+    <tbody>{% for l in dati.lavoratori %}<tr><td class="cname">{{ l.nome }}</td><td class="num">{{ l.data_assunzione|data_it }}</td><td>{{ l.note }}</td><td>{{ l.conferma|si_no }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted" style="margin:0">Nessun lavoratore indicato.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Specifiche dell'addestramento</h3></div>
+  <dl class="kv">
+    {% set ruolo = dati.addestratore_ruolo_altro if dati.addestratore_ruolo == 'altro' and dati.addestratore_ruolo_altro else dati.addestratore_ruolo|traduci('RUOLI_ADDESTRATORE') %}
+    {{ kv('Affiancamento a', dati.addestratore_nome) }}
+    {{ kv('Ruolo addestratore', ruolo) }}
+    {{ kv('Addestramento su', dati.get('tipo_oggetto', [])|traduci('TIPI_OGGETTO')) }}
+    {{ kv('Descrizione', dati.descrizione_oggetto) }}
+    {{ kv('A partire dal', dati.data_inizio|data_it) }}
+    {{ kv('Totale ore', dati.ore_totali) }}
+    {{ kv('Note', dati.note_addestramento) }}
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Fasi di lavoro e attività illustrate</h3></div>
+  {% set fasi = dati.get('fasi_illustrate', {}) %}
+  <div class="ticks">
+    {% for chiave, breve, estesa, g in E.FASI %}<span class="{{ 'on' if fasi.get(chiave) }}" title="{{ estesa }}">{{ breve }}</span>{% endfor %}
+  </div>
+</section>
+
+{% else %}
+{% set eventi = E.tipi_evento(dati) %}
+<div class="grid2">
+  <section class="panel">
+    <div class="panel-head"><h3>Tipologia evento</h3></div>
+    <dl class="kv">
+      {{ kv('Data', dati.data|data_it) }}
+      <dt>Tipo di evento</dt><dd>{% for e in eventi %}<span class="chip inf">{{ e }}</span> {% else %}—{% endfor %}</dd>
+      {{ kv('Tipologia incidente', dati.tipologia_incidente) }}
+      {{ kv('Matrice ambientale', dati.get('matrice_ambientale', [])|traduci('MATRICI')) }}
+    </dl>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h3>Conseguenze</h3></div>
+    <dl class="kv">
+      {{ kv('Lesioni', dati.lesioni) }}
+      {{ kv('Giorni infortunio/malattia', dati.giorni_infortunio) }}
+      {{ kv('Ha abbandonato il posto', dati.abbandonato_posto|si_no) }}
+      {{ kv('Pronto soccorso', dati.pronto_soccorso|si_no) }}
+      {{ kv('Medicato in azienda', dati.medicato_azienda|si_no) }}
+      {{ kv('DPI indossati', dati.dpi_indossati|si_no) }}
+      {{ kv('Quali DPI', dati.dpi_quali) }}
+    </dl>
+  </section>
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h3>Dati dell'accaduto</h3></div>
+  {% set quando = (dati.data_accaduto|data_it ~ (' ore ' ~ dati.ora_accaduto if dati.ora_accaduto else '')) if dati.data_accaduto else dati.data_ora_accaduto %}
+  <dl class="kv">
+    {{ kv('Nominativo coinvolto', dati.nominativo_coinvolto) }}
+    {{ kv('Mansione/Reparto', dati.mansione_reparto) }}
+    {{ kv('Data e ora', quando) }}
+    {{ kv('Luogo', dati.luogo) }}
+    {{ kv('Lavorazione svolta', dati.tipo_lavorazione) }}
+    {{ kv('Lavoro abituale', dati.lavoro_abituale|si_no) }}
+    {{ kv('Descrizione', dati.descrizione_accaduto) }}
+  </dl>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Personale coinvolto</h3></div>
+  {% if dati.personale_coinvolto %}
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Nominativo</th><th>Reparto</th><th>Mansione</th><th>Ruolo nell'accaduto</th></tr></thead>
+    <tbody>{% for p in dati.personale_coinvolto %}<tr><td class="cname">{{ p.nominativo }}</td><td>{{ p.reparto }}</td><td>{{ p.mansione }}</td><td>{{ p.ruolo }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted" style="margin:0">Nessuno indicato.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Azioni correttive</h3></div>
+  {% if dati.azioni_correttive %}
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Descrizione</th><th>Tempi di attuazione</th><th>Responsabile</th></tr></thead>
+    <tbody>{% for a in dati.azioni_correttive %}<tr><td class="cname">{{ a.descrizione }}</td><td>{{ a.tempi }}</td><td>{{ a.responsabile }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted" style="margin:0">Nessuna indicata.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <div class="panel-head"><h3>Note e riferimenti aziendali</h3></div>
+  <dl class="kv">
+    {{ kv('Note', dati.note) }}
+    {{ kv('Datore di lavoro', dati.datore_lavoro) }}
+    {{ kv('Resp. Personale', dati.resp_personale) }}
+    {{ kv('Dirigente', dati.dirigente) }}
+    {{ kv('RSPP', dati.rspp) }}
+    {{ kv('RLS', dati.get('rls', [])|select|join(', ')) }}
+    {{ kv('Condivisione', 'Scheda condivisa con i riferimenti indicati' if dati.conferma_condivisione else 'No') }}
+  </dl>
+</section>
+{% endif %}
+{% endblock %}

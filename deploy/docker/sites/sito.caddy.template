@@ -1,0 +1,15 @@
+# Moduli sicurezza e ambiente  (container "nobili-infortuni" sulla rete docker "proxy")
+# Generato da installa_docker.sh a partire da deploy/docker/sites/sito.caddy.template
+__APP_HOST__ {
+	import certificato
+	import solo_lan
+	import sicurezza
+	import log_accessi
+	import login_ad
+	encode zstd gzip
+
+	reverse_proxy nobili-infortuni:8000 {
+		health_uri /salute
+		health_interval 30s
+	}
+}

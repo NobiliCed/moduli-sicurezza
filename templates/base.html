@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Moduli sicurezza{% endblock %} · NOBILI</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-dark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='atlante.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+{% set ep = request.endpoint %}
+{% set pagine = [] %}
+{% if utente %}
+  {% set pagine = [('index', 'Home', ep == 'index'),
+                   ('addestramento', 'Scheda addestramento', ep == 'addestramento' or (ep == 'modifica' and riga and riga.tipo == 'addestramento')),
+                   ('infortuni', 'Infortuni e incidenti', ep == 'infortuni' or (ep == 'modifica' and riga and riga.tipo == 'infortuni'))] %}
+  {% set pagine = pagine + [('archivio', 'Archivio' if utente.admin else 'Le mie schede', ep in ('archivio', 'dettaglio'))] %}
+{% endif %}
+<header class="top"><div class="top-in">
+  <div class="top-row1">
+    <div class="brand"><h1><a href="{{ url_for('index') }}">Moduli <span class="lt">sicurezza e ambiente</span></a></h1></div>
+    <a class="logo" href="{{ url_for('index') }}" aria-label="Nobili - Home">
+      <img class="logo-dark" src="{{ url_for('static', filename='logo-dark.png') }}" alt="NOBILI daily wonders">
+      <img class="logo-light" src="{{ url_for('static', filename='logo-light.png') }}" alt="">
+    </a>
+    {% if utente %}<button type="button" class="burger only-mobile" aria-label="Menu" aria-expanded="false" id="burger"><i></i></button>{% endif %}
+  </div>
+  {% if utente %}
+  <div class="top-row2">
+    <nav id="nav">
+      {% for endpoint, nome, attiva in pagine %}
+      <a href="{{ url_for(endpoint) }}"{% if attiva %} aria-current="true"{% endif %}>{{ nome }}</a>
+      {% endfor %}
+    </nav>
+    <div class="spacer"></div>
+    <div class="mode">
+      <span><b>{{ utente.nome }}</b> · {% if utente.origine == 'locale' %}accesso di emergenza{% elif utente.admin %}amministratore{% else %}caporeparto{% endif %}</span>
+      <form method="POST" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn ghost sm">Esci</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+</div></header>
+
+{% if utente %}
+<div class="mmenu" id="mmenu" hidden>
+  <div class="mmenu-back" data-chiudi></div>
+  <div class="mmenu-pane">
+    <div class="mmenu-head"><b>Moduli <span>sicurezza</span></b><button type="button" class="mmenu-x" data-chiudi aria-label="Chiudi">✕</button></div>
+    <div class="mmenu-list">
+      {% for endpoint, nome, attiva in pagine %}
+      <a href="{{ url_for(endpoint) }}"{% if attiva %} aria-current="true"{% endif %}>{{ nome }}</a>
+      {% endfor %}
+    </div>
+    <div class="mmenu-meta">
+      <span>Utente <b>{{ utente.nome }}</b></span>
+      <form method="POST" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn sm">Esci</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<main class="{% block main_class %}{% endblock %}">
+  {% block content %}{% endblock %}
+</main>
+
+<script>
+(function () {
+  var burger = document.getElementById("burger"), menu = document.getElementById("mmenu");
+  if (burger && menu) {
+    function apri(si) {
+      menu.hidden = !si; burger.setAttribute("aria-expanded", si ? "true" : "false");
+      document.body.classList.toggle("menu-open", si);
+    }
+    burger.addEventListener("click", function () { apri(menu.hidden); });
+    menu.addEventListener("click", function (e) { if (e.target.closest("[data-chiudi]")) apri(false); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") apri(false); });
+  }
+  // Righe cliccabili delle tabelle
+  document.querySelectorAll("tr[data-href]").forEach(function (tr) {
+    tr.addEventListener("click", function (e) { if (!e.target.closest("a,button")) location.href = tr.dataset.href; });
+  });
+  // Azioni distruttive: conferma in due tocchi
+  document.querySelectorAll("[data-conferma]").forEach(function (btn) {
+    var testo = btn.textContent, timer;
+    btn.addEventListener("click", function (e) {
+      if (btn.dataset.armato) return;
+      e.preventDefault(); btn.dataset.armato = "1"; btn.textContent = btn.dataset.conferma;
+      timer = setTimeout(function () { delete btn.dataset.armato; btn.textContent = testo; }, 4000);
+    });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

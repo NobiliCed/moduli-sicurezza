@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ titolo }}{% endblock %}
+{% block content %}
+<div class="empty">
+  <span class="lbl">Errore {{ codice }}</span>
+  <strong>{{ titolo }}</strong>
+  <span>{{ messaggio }}</span>
+  {% if utente and utente.ruolo %}<a class="btn primary" href="{{ url_for('index') }}">Torna alla home</a>{% endif %}
+</div>
+{% endblock %}

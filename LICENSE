@@ -1,0 +1,9 @@
+Copyright (c) 2026 Carlo Nobili S.p.A. Rubinetterie. Tutti i diritti riservati.
+
+Questo software è di proprietà di Carlo Nobili S.p.A. Rubinetterie ed è destinato
+esclusivamente all'uso interno. Non è consentito copiarlo, distribuirlo, modificarlo
+o renderlo disponibile a terzi senza autorizzazione scritta della società.
+
+Componenti di terze parti inclusi nel repository, con la propria licenza:
+- Liberation Sans (static/fonts/) — SIL Open Font License 1.1, vedi static/fonts/LICENSE-Liberation.txt
+- Librerie Python elencate in requirements.txt — installate da PyPI con le rispettive licenze

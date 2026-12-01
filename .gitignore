@@ -1,0 +1,22 @@
+# configurazione e segreti: MAI nel repository
+.env
+secrets/
+*.pem
+*.key
+# dati e backup
+*.sql
+!setup_database.sql
+*.sql.gz
+backup/
+data/
+_non_pubblicare/
+# Python
+__pycache__/
+*.pyc
+venv/
+# note interne con l'infrastruttura aziendale (restano solo sul PC)
+docs/installazione-nobili.md
+# file locali
+Claude outputs/
+*.log
+.pytest_cache/
