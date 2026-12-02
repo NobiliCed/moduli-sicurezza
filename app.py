@@ -193,6 +193,8 @@ def carica_utente_da_proxy():
         abort(401)
     g.utente = utente
     if not utente["ruolo"]:
+        log.info("Accesso negato a '%s': non amministratore, gruppi ricevuti da Authelia: %s",
+                 utente["username"], request.headers.get("Remote-Groups") or "(nessuno)")
         abort(403)
     if session.get("utente_proxy") != utente["username"]:
         session.clear()

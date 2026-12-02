@@ -89,6 +89,7 @@ docker compose up -d app
 | Sintomo | Causa probabile | Cosa fare |
 |---|---|---|
 | Pagina Authelia "403 Forbidden" | utente non previsto dalla regola `access_control` | aggiungerlo al gruppo AD o alla regola; attenzione a maiuscole/minuscole del nome utente |
+| Dopo il login si finisce su un'altra app | la pagina di login è stata aperta direttamente (preferito o link al portale, senza `?rd=` nell'indirizzo) e Authelia usa `default_redirection_url` | aprire sempre l'indirizzo del sito, non quello del portale di login |
 | L'app risponde "Accesso tramite portale aziendale" (401) | richiesta non arrivata da Caddy, o `AUTH_TRUSTED_PROXIES` errato | aprire il sito dal suo nome host; verificare che il container del proxy si chiami come indicato |
 | L'app risponde "Accesso non consentito" (403) | utente senza ruolo | aggiungerlo al gruppo dei capireparto o ad `ADMIN_UTENTI` |
 | Un caporeparto non vede una sua vecchia scheda | scheda importata senza autore | è visibile agli amministratori; se serve, impostare `compilato_da` nel database |

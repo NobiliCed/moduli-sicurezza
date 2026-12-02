@@ -2,6 +2,13 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/); versioni secondo [SemVer](https://semver.org/lang/it/).
 
+## [2.1.1] - 2026-12-02
+
+### Modificato
+- Pagina "Accesso non consentito" senza menu per chi non ha un ruolo
+- Nel log, quando l'accesso viene negato, l'elenco dei gruppi ricevuti da Authelia
+- Documentazione: caso "dopo il login si finisce su un'altra app" (pagina di login aperta senza `?rd=`)
+
 ## [2.1.0] - 2026-12-02
 
 Campi allineati ai moduli in uso e percorsi di compilazione.

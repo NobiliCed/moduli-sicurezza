@@ -11,7 +11,7 @@
 <body>
 {% set ep = request.endpoint %}
 {% set pagine = [] %}
-{% if utente %}
+{% if utente and utente.ruolo %}
   {% set pagine = [('index', 'Home', ep == 'index'),
                    ('addestramento', 'Scheda addestramento', ep == 'addestramento' or (ep == 'modifica' and riga and riga.tipo == 'addestramento')),
                    ('infortuni', 'Infortuni e incidenti', ep == 'infortuni' or (ep == 'modifica' and riga and riga.tipo == 'infortuni'))] %}

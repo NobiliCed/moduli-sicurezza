@@ -21,7 +21,9 @@ def test_utente_senza_ruolo_non_entra(browser):
     b = browser("gina.neri", "Domain Users")
     for url in ("/", "/infortuni", "/addestramento", "/archivio"):
         assert b.get(url).status_code == 403
-    assert "riservato ai capireparto" in b.get("/").get_data(as_text=True)
+    pagina = b.get("/").get_data(as_text=True)
+    assert "riservato ai capireparto" in pagina
+    assert "Scheda addestramento" not in pagina and "Esci" in pagina      # niente menu, ma si può uscire
 
 
 def test_pagina_login_non_usata_in_modalita_proxy(browser):
