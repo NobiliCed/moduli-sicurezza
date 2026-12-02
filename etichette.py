@@ -1,5 +1,8 @@
-"""Etichette leggibili per i codici salvati nei moduli (usate da pagine, PDF e CSV)."""
+"""Etichette leggibili dei codici salvati nei moduli e conversione delle schede delle versioni precedenti."""
 
+# ----------------------------------------------------------------------
+# DoAS 02-08 · Scheda di addestramento
+# ----------------------------------------------------------------------
 MOTIVAZIONI = {
     "nuova_assunzione": "Nuova assunzione",
     "cambio_mansione": "Cambio mansione",
@@ -13,13 +16,24 @@ RUOLI_ADDESTRATORE = {
     "altro": "Altro",
 }
 
+# "Si è provveduto a fornire l'addestramento per l'utilizzo di": righe tipo + descrizione
 TIPI_OGGETTO = {
-    "attrezzatura": "Attrezzatura/e",
-    "macchina": "Macchina/e",
-    "impianto": "Impianto/i",
-    "dispositivo": "Dispositivo/i",
+    "attrezzatura": "Attrezzatura",
+    "macchina": "Macchina",
+    "impianto": "Impianto",
+    "dispositivo": "Dispositivo",
     "dpi": "DPI",
-    "sostanza": "Sostanza/e",
+    "sostanza": "Sostanza",
+}
+# suggerimenti per la descrizione dei DPI (dal modulo cartaceo)
+DPI_SUGGERITI = ["Guanti", "Otoprotettori", "Occhiali", "Mascherine"]
+
+# cosa ha ricevuto il lavoratore (confermato con la firma)
+CONTENUTI = {
+    "addestramento": "Addestramento",
+    "formazione": "Formazione",
+    "informazione": "Informazione",
+    "dpi": "Consegna DPI",
 }
 
 # (chiave, etichetta breve, etichetta estesa, gruppo)
@@ -39,25 +53,58 @@ FASI = [
 FASI_CHIAVI = [f[0] for f in FASI]
 FASI_BREVI = {f[0]: f[1] for f in FASI}
 
-ESITI = {
-    "idoneo": "Idoneo a svolgere in autonomia la propria mansione",
-    "non_idoneo": "Non idoneo a svolgere in autonomia la propria mansione",
-    "idoneo_prescrizioni": "Idoneo all'utilizzo con prescrizioni",
+VERIFICHE = {
+    "osservazione": "Osservazione diretta sul campo",
+    "prova_pratica": "Prova pratica",
+    "colloquio": "Colloquio/domande",
 }
+
+ESITI = {
+    "competente": "Competente a svolgere in autonomia la propria mansione",
+    "non_competente": "Non ancora competente – addestramento da proseguire",
+    "competente_prescrizioni": "Competente con le seguenti prescrizioni/limitazioni",
+}
+# codici della versione 1
+_ESITI_V1 = {"idoneo": "competente", "non_idoneo": "non_competente", "idoneo_prescrizioni": "competente_prescrizioni"}
+
+STATI_ADDESTRAMENTO = {"in_corso": "In corso", "terminato": "Terminato"}
+
+# ----------------------------------------------------------------------
+# DoAS 08-02 · Rilevazione infortuni, incidenti, quasi incidenti, malori
+# ----------------------------------------------------------------------
+TIPI_EVENTO = {
+    "infortunio": "Infortunio",
+    "quasi_infortunio": "Quasi infortunio (near miss)",
+    "malore": "Malore",
+    "incidente_ambientale": "Incidente ambientale",
+    "incidente": "Incidente",          # solo schede della versione 1
+}
+TIPI_EVENTO_SCELTA = ["infortunio", "quasi_infortunio", "malore", "incidente_ambientale"]
 
 MATRICI = {"aria": "Aria", "suolo": "Suolo", "acqua": "Acqua", "rifiuti": "Rifiuti"}
 
-TIPI_EVENTO = [
-    ("infortunio", "Infortunio"),
-    ("quasi_infortunio", "Quasi infortunio"),
-    ("incidente", "Incidente"),
-    ("malore", "Malore"),
-    ("incidente_ambientale", "Incidente ambientale"),
-]
+CAUSE = {
+    "errore_procedurale": "Errore procedurale",
+    "mancato_rispetto": "Mancato rispetto procedure",
+    "guasto_macchina": "Guasto / Deficienza macchina",
+    "dpi": "DPI (deficienza dispositivi di protezione individuale)",
+    "condizioni_ambientali": "Condizioni ambientali (luce, scivolosità) / Layout / Ergonomia inadeguata",
+    "altro": "Altro",
+}
+
+STATI_INFORTUNI = {"segnalata": "Segnalata", "in_analisi": "In analisi", "chiusa": "Chiusa"}
 
 TIPI_MODULO = {
     "addestramento": ("DoAS 02-08", "Scheda di addestramento"),
     "infortuni": ("DoAS 08-02", "Rilevazione infortuni, incidenti, quasi incidenti, malori"),
+}
+
+# ruoli delle firme a schermo
+RUOLI_FIRMA = {
+    "lavoratore": "Lavoratore",
+    "addestratore": "Addestratore",
+    "segnalante": "Segnalante",
+    "rspp": "RSPP",
 }
 
 
@@ -71,9 +118,46 @@ def si_no(valore):
 
 def traduci(valore, dizionario):
     if isinstance(valore, (list, tuple)):
-        return ", ".join(dizionario.get(v, v) for v in valore)
+        return ", ".join(dizionario.get(v, v) for v in valore if v)
     return dizionario.get(valore, valore or "")
 
 
-def tipi_evento(dati):
-    return [etichetta for chiave, etichetta in TIPI_EVENTO if dati.get(chiave) == "si"]
+def stato_etichetta(tipo, stato):
+    return (STATI_ADDESTRAMENTO if tipo == "addestramento" else STATI_INFORTUNI).get(stato, stato or "")
+
+
+# ----------------------------------------------------------------------
+# Schede delle versioni precedenti → struttura attuale (solo in lettura)
+# ----------------------------------------------------------------------
+def normalizza(tipo, dati):
+    d = dict(dati or {})
+    if tipo == "addestramento":
+        if "oggetti" not in d:
+            tipi = d.get("tipo_oggetto") or []
+            descr = d.get("descrizione_oggetto", "")
+            d["oggetti"] = [{"tipo": t, "descrizione": descr if i == 0 else ""} for i, t in enumerate(tipi)]
+            if not tipi and descr:
+                d["oggetti"] = [{"tipo": "", "descrizione": descr}]
+        d["esito"] = _ESITI_V1.get(d.get("esito"), d.get("esito", ""))
+        d.setdefault("contenuti", [])
+        d.setdefault("verifica", [])
+        d.setdefault("lavoratori", [])
+        d.setdefault("fasi_illustrate", {})
+    else:
+        if "tipo_evento" not in d:
+            d["tipo_evento"] = next((k for k in ("infortunio", "quasi_infortunio", "incidente", "malore", "incidente_ambientale")
+                                     if d.get(k) == "si"), "")
+        if "reparto" not in d and "mansione" not in d and d.get("mansione_reparto"):
+            d["reparto"] = d["mansione_reparto"]
+        if "data_accaduto" not in d:
+            parti = (d.get("data_ora_accaduto") or "").split(" ")
+            if parti and len(parti[0]) == 10 and parti[0][4] == "-":
+                d["data_accaduto"] = parti[0]
+                if len(parti) > 1 and ":" in parti[1]:
+                    d["ora_accaduto"] = parti[1]
+        d.setdefault("cause", [])
+        d.setdefault("matrice_ambientale", [])
+        d.setdefault("personale_coinvolto", [])
+        d.setdefault("azioni_correttive", [])
+        d.setdefault("rls", [])
+    return d

@@ -34,7 +34,7 @@ def test_caporeparto_modifica_ma_non_elimina(browser):
     r = anna.post(f"/archivio/{a1}/modifica", dict(INFORTUNIO, nominativo_coinvolto="Anna corretto"))
     assert r.status_code == 302
     pagina = anna.get(f"/archivio/{a1}").get_data(as_text=True)
-    assert "Anna corretto" in pagina and "Modificata il" in pagina and "Elimina" not in pagina
+    assert "Anna corretto" in pagina and "Ultima modifica" in pagina and "Elimina" not in pagina
     assert anna.post(f"/archivio/{a1}/elimina").status_code == 403
 
 

@@ -26,10 +26,12 @@
 {%- endmacro %}
 
 {% block content %}
+{% set firma_segnalante = (firme_scheda|selectattr('ruolo', 'equalto', 'segnalante')|list or [None])[0] %}
 <div class="page-head">
   <div>
-    <span class="lbl muted eyebrow">DoAS 08-02{% if riga %} · modifica scheda n. {{ riga.id }}{% endif %}</span>
-    <h2>Rilevazione infortuni <span class="lt">incidenti, quasi incidenti, malori</span></h2>
+    <span class="lbl muted eyebrow">DoAS 08-02{% if riga %} · scheda n. {{ riga.id }} · {{ E.stato_etichetta('infortuni', riga.stato) }}{% endif %}</span>
+    <h2>{{ 'Modifica segnalazione' if riga else 'Segnalazione' }} <span class="lt">infortuni, incidenti, quasi incidenti, malori</span></h2>
+    {% if not utente.admin %}<p class="muted small">Descrivi l'accaduto. Classificazione, analisi delle cause e azioni correttive sono a cura dell'RSPP.</p>{% endif %}
   </div>
 </div>
 
@@ -37,47 +39,27 @@
   {{ c.csrf() }}
 
   <section class="panel">
-    <div class="panel-head"><h3>Tipologia evento</h3></div>
-    <div class="fgrid">
-      {{ c.testo('data', 'Data', d if d else {'data': oggi}, 'date', true) }}
-    </div>
-    <div class="yesno">
-      {% for chiave, etichetta in E.TIPI_EVENTO %}{{ c.sino(chiave, etichetta, d) }}{% endfor %}
-    </div>
-    <div class="fgrid c2">
-      {{ c.testo('tipologia_incidente', 'Tipologia incidente', d) }}
-    </div>
-    <span class="flabel subhead">Matrice ambientale interessata</span>
-    <div class="checks">
-      {% for valore, etichetta in E.MATRICI.items() %}{{ c.spunta('matrice_ambientale', valore, etichetta, d) }}{% endfor %}
-    </div>
-  </section>
-
-  <section class="panel">
     <div class="panel-head"><h3>Dati dell'accaduto</h3></div>
-    <div class="fgrid c2">
+    <div class="fgrid">
       {{ c.testo('nominativo_coinvolto', 'Nominativo del coinvolto', d) }}
-      {{ c.testo('mansione_reparto', 'Mansione/Reparto', d) }}
+      {{ c.testo('mansione', 'Mansione', d) }}
+      {{ c.testo('reparto', 'Reparto', d) }}
     </div>
     <div class="fgrid">
-      {{ c.testo('data_accaduto', "Data dell'accaduto", d, 'date') }}
+      {{ c.testo('data_accaduto', "Data dell'accaduto", d, 'date', true) }}
       {{ c.testo('ora_accaduto', "Ora dell'accaduto", d, 'time') }}
-      {{ c.testo('luogo', 'Luogo', d) }}
     </div>
     <div class="fgrid c2">
       {{ c.testo('tipo_lavorazione', 'Tipo di lavorazione svolta', d) }}
       {{ c.sino('lavoro_abituale', 'Lavoro abituale', d) }}
     </div>
     {{ c.area('descrizione_accaduto', "Descrizione dell'accaduto", d) }}
-    <div class="fgrid c2">
-      {{ c.testo('lesioni', 'Lesioni', d) }}
-      {{ c.testo('giorni_infortunio', 'Giorni di infortunio o malattia', d, 'number', false, 'min="0"') }}
-    </div>
+    {{ c.testo('lesioni', 'Lesioni', d) }}
     <div class="yesno">
-      {{ c.sino('abbandonato_posto', 'Ha abbandonato il posto di lavoro', d) }}
+      {{ c.sino('abbandonato_posto', 'Abbandono posto di lavoro', d) }}
       {{ c.sino('pronto_soccorso', 'Inviato al pronto soccorso', d) }}
       {{ c.sino('medicato_azienda', 'Medicato in azienda', d) }}
-      {{ c.sino('dpi_indossati', 'DPI correttamente indossati', d) }}
+      {{ c.sino('dpi_indossati', 'DPI indossati correttamente', d) }}
     </div>
     <div class="fgrid c2">
       {{ c.testo('dpi_quali', 'Quali DPI', d) }}
@@ -91,20 +73,48 @@
     </div>
     <button type="button" class="btn sm aggiungi" data-aggiungi="personale">+ Aggiungi persona</button>
     <template id="tpl-personale">{{ riga_persona({}) }}</template>
+    {{ c.area('note', 'Note', d) }}
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h3>Azioni correttive</h3></div>
+  {% if utente.admin %}
+  {# ---------------- parte riservata all'RSPP / amministratore ---------------- #}
+  <section class="panel riservato">
+    <div class="panel-head"><h3>Tipologia evento</h3><span class="tag-rspp">A cura dell'RSPP</span></div>
+    <div class="checks">
+      {% for valore in E.TIPI_EVENTO_SCELTA %}{{ c.scelta('tipo_evento', valore, E.TIPI_EVENTO[valore], d) }}{% endfor %}
+    </div>
+    <div id="matrice" {% if d.get('tipo_evento') != 'incidente_ambientale' %}hidden{% endif %}>
+      <span class="flabel subhead">Matrice ambientale interessata</span>
+      <div class="checks">
+        {% for valore, etichetta in E.MATRICI.items() %}{{ c.spunta('matrice_ambientale', valore, etichetta, d) }}{% endfor %}
+      </div>
+    </div>
+    <div class="fgrid">
+      {{ c.testo('giorni_infortunio', 'Giorni di infortunio o malattia', d, 'number', false, 'min="0"') }}
+    </div>
+  </section>
+
+  <section class="panel riservato">
+    <div class="panel-head"><h3>Analisi causa prevalente · ISO 14001 / ISO 45001</h3><span class="tag-rspp">A cura dell'RSPP</span></div>
+    <div class="checks wide">
+      {% for valore, etichetta in E.CAUSE.items() if valore != 'altro' %}{{ c.spunta('cause', valore, etichetta, d) }}{% endfor %}
+      <label class="check"><input type="checkbox" id="causa_altro" name="cause" value="altro"{% if 'altro' in d.get('cause', []) %} checked{% endif %}>
+        <span>Altro:</span> <input type="text" name="causa_altro" value="{{ d.get('causa_altro', '') }}" data-seleziona="causa_altro" aria-label="Altra causa" style="flex:1"></label>
+    </div>
+  </section>
+
+  <section class="panel riservato">
+    <div class="panel-head"><h3>Azioni correttive</h3><span class="tag-rspp">A cura dell'RSPP</span></div>
     <div class="righe" id="azioni">
       {% for a in (d.get('azioni_correttive') or [{}]) %}{{ riga_azione(a) }}{% endfor %}
     </div>
     <button type="button" class="btn sm aggiungi" data-aggiungi="azioni">+ Aggiungi azione</button>
     <template id="tpl-azioni">{{ riga_azione({}) }}</template>
+    {{ c.area('note_rspp', "Note dell'RSPP", d) }}
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><h3>Note e riferimenti aziendali coinvolti</h3></div>
-    {{ c.area('note', 'Note', d) }}
+  <section class="panel riservato">
+    <div class="panel-head"><h3>Riferimenti aziendali coinvolti</h3><span class="tag-rspp">A cura dell'RSPP</span></div>
     <div class="fgrid c2">
       {{ c.testo('datore_lavoro', 'Datore di lavoro', d) }}
       {{ c.testo('resp_personale', 'Resp. Personale', d) }}
@@ -118,16 +128,51 @@
       {% endfor %}
     </div>
     <label class="check conferma">
-      <input type="checkbox" name="conferma_condivisione" required{% if d.get('conferma_condivisione') %} checked{% endif %}>
-      <span>Confermo che la presente scheda è stata condivisa con i riferimenti sopra indicati (in sostituzione della firma).</span>
+      <input type="checkbox" name="conferma_condivisione"{% if d.get('conferma_condivisione') %} checked{% endif %}>
+      <span>Confermo che la presente scheda è stata condivisa con i riferimenti sopra indicati.</span>
     </label>
+  </section>
+  {% endif %}
+
+  <section class="panel">
+    <div class="panel-head"><h3>Firme</h3><span class="hint">Facoltative · firma elettronica semplice</span></div>
+    <div class="firme">
+      {% if not riga or riga.compilato_da == utente.username %}
+      {{ c.firma('firma_segnalante', 'Segnalante', utente.nome, firma_segnalante) }}
+      {% elif firma_segnalante %}
+      {{ c.firma_salvata(firma_segnalante) }}
+      {% endif %}
+      {% if utente.admin %}
+      {{ c.firma('firma_rspp', 'RSPP · registrata con «Salva e chiudi»', d.get('rspp') or utente.nome) }}
+      {% endif %}
+    </div>
   </section>
 
   <div class="form-foot">
     <a class="btn ghost" href="{{ url_for('dettaglio', modulo_id=riga.id) if riga else url_for('index') }}">Annulla</a>
-    <span class="who">{% if riga %}Compilata da {{ riga.compilato_da_nome or riga.compilato_da or 'utente non registrato' }}{% else %}Verrà registrata a nome di <b>{{ utente.nome }}</b>{% endif %}</span>
-    <button type="submit" class="btn primary">{{ 'Salva modifiche' if riga else 'Invia scheda' }}</button>
+    <span class="who">{% if riga %}Segnalata da {{ riga.compilato_da_nome or riga.compilato_da or 'utente non registrato' }}{% else %}Segnalata da <b>{{ utente.nome }}</b>{% endif %}</span>
+    <div class="actions">
+      {% if utente.admin %}
+      <button type="submit" class="btn" name="azione" value="salva">Salva</button>
+      <button type="submit" class="btn primary" name="azione" value="chiudi">Salva e chiudi</button>
+      {% else %}
+      <button type="submit" class="btn primary" name="azione" value="salva">{{ 'Salva modifiche' if riga else 'Invia segnalazione' }}</button>
+      {% endif %}
+    </div>
   </div>
 </form>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='moduli.js') }}"></script>{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='moduli.js') }}"></script>
+<script src="{{ url_for('static', filename='firma.js') }}"></script>
+{% if utente.admin %}
+<script>
+document.querySelectorAll('input[name="tipo_evento"]').forEach(function (r) {
+  r.addEventListener("change", function () {
+    var m = document.getElementById("matrice");
+    if (m) m.hidden = r.value !== "incidente_ambientale";
+  });
+});
+</script>
+{% endif %}
+{% endblock %}

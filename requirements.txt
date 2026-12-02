@@ -4,3 +4,4 @@ fpdf2==2.8.7
 ldap3==2.9.1
 gunicorn==26.0.0
 tzdata==2026.6
+pillow==12.3.0

@@ -33,6 +33,12 @@ Aggiornare l'immagine di MySQL (versioni patch 8.4.x) senza toccare l'app:
 docker compose pull db && docker compose up -d db
 ```
 
+## Riaprire una scheda conclusa
+
+Dal dettaglio della scheda un amministratore usa **Riapri** (conferma in due tocchi):
+- addestramento terminato → torna "in corso", data di fine e **tutte le firme** vengono annullate (andranno raccolte di nuovo);
+- segnalazione chiusa → torna "in analisi", decade la sola firma dell'RSPP.
+
 ## Amministratori
 
 1. Aggiungere/togliere il nome utente in `ADMIN_UTENTI` nel file `.env` dello stack (separati da virgola)

@@ -4,15 +4,28 @@
 
 {% macro riga_lavoratore(l) -%}
 <div class="ct-row riga-din">
-  <div class="fgrid c4">
+  <div class="fgrid">
     <div class="field"><label>Lavoratore</label><input type="text" name="lavoratore_nome[]" value="{{ l.get('nome', '') }}" placeholder="Nome e cognome"></div>
     <div class="field"><label>Data assunzione</label><input type="date" name="lavoratore_assunzione[]" value="{{ l.get('data_assunzione', '') }}"></div>
     <div class="field"><label>Note</label><input type="text" name="lavoratore_note[]" value="{{ l.get('note', '') }}"></div>
-    <div class="field"><label>Conferma ricezione</label>
-      <label class="check" style="min-height:40px;align-items:center">
-        <input type="hidden" name="lavoratore_conferma[]" value="{{ 'si' if l.get('conferma') else 'no' }}"><input type="checkbox" data-sync{% if l.get('conferma') %} checked{% endif %}>
-        <span>Addestramento ricevuto</span>
-      </label>
+  </div>
+  <button type="button" class="btn ghost sm rimuovi">Rimuovi</button>
+</div>
+{%- endmacro %}
+
+{% macro riga_oggetto(o) -%}
+<div class="ct-row riga-din">
+  <div class="fgrid c2" style="grid-template-columns:minmax(0,1fr) minmax(0,2.4fr)">
+    <div class="field"><label>Tipo</label>
+      <select name="ogg_tipo[]">
+        {% for valore, etichetta in E.TIPI_OGGETTO.items() %}
+        <option value="{{ valore }}"{% if o.get('tipo') == valore %} selected{% endif %}>{{ etichetta }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field"><label>Descrizione</label>
+      <input type="text" name="ogg_descrizione[]" value="{{ o.get('descrizione', '') }}" list="suggerimenti-oggetti"
+             placeholder="es. Tornio CNC, carrello elevatore, guanti antitaglio">
     </div>
   </div>
   <button type="button" class="btn ghost sm rimuovi">Rimuovi</button>
@@ -22,8 +35,9 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <span class="lbl muted eyebrow">DoAS 02-08{% if riga %} · modifica scheda n. {{ riga.id }}{% endif %}</span>
-    <h2>Scheda di addestramento <span class="lt">formazione sul lavoro</span></h2>
+    <span class="lbl muted eyebrow">DoAS 02-08 · D.Lgs. 81/08 art. 36-37 · UNI ISO 45001{% if riga %} · scheda n. {{ riga.id }}{% endif %}</span>
+    <h2>{{ 'Modifica addestramento' if riga else 'Nuovo addestramento' }} <span class="lt">formazione sul lavoro</span></h2>
+    <p class="muted small">Si compila all'avvio dell'addestramento. Ore, fasi illustrate, valutazione e firme si registrano alla fine con <b>Termina addestramento</b>.</p>
   </div>
 </div>
 
@@ -33,24 +47,29 @@
   <section class="panel">
     <div class="panel-head"><h3>Dati generali</h3></div>
     <div class="fgrid">
-      {{ c.testo('data_compilazione', 'Data compilazione', d if d else {'data_compilazione': oggi}, 'date', true) }}
       {{ c.testo('reparto', 'Reparto', d) }}
       {{ c.testo('mansione', 'Mansione', d) }}
+      {{ c.testo('data_inizio', 'Addestramento dal', d, 'date', true) }}
+    </div>
+    <span class="flabel subhead">Motivazione</span>
+    <div class="checks">
+      {% for valore, etichetta in E.MOTIVAZIONI.items() %}{{ c.spunta('motivazione', valore, etichetta, d) }}{% endfor %}
     </div>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><h3>Lavoratori in addestramento</h3><span class="hint">Una riga per ogni lavoratore</span></div>
+    <div class="panel-head"><h3>Lavoratori in addestramento</h3><span class="hint">Una riga per lavoratore · firmeranno al termine</span></div>
     <div class="righe" id="lavoratori">
       {% for l in (d.get('lavoratori') or [{}]) %}{{ riga_lavoratore(l) }}{% endfor %}
     </div>
     <button type="button" class="btn sm aggiungi" data-aggiungi="lavoratori">+ Aggiungi lavoratore</button>
     <template id="tpl-lavoratori">{{ riga_lavoratore({}) }}</template>
 
-    <span class="flabel subhead">Motivazione</span>
+    <span class="flabel subhead">Il lavoratore riceve</span>
     <div class="checks">
-      {% for valore, etichetta in E.MOTIVAZIONI.items() %}{{ c.spunta('motivazione', valore, etichetta, d) }}{% endfor %}
+      {% for valore, etichetta in E.CONTENUTI.items() %}{{ c.spunta('contenuti', valore, etichetta, d) }}{% endfor %}
     </div>
+    <p class="hint" style="margin:0">Con la firma al termine il lavoratore conferma di aver ricevuto quanto selezionato.</p>
   </section>
 
   <section class="panel">
@@ -65,48 +84,26 @@
         <span>Altro:</span> <input type="text" name="addestratore_ruolo_altro" value="{{ d.get('addestratore_ruolo_altro', '') }}" data-seleziona="ruolo_altro" aria-label="Altro ruolo"></label>
     </div>
 
-    <span class="flabel subhead">Addestramento fornito per l'utilizzo di</span>
-    <div class="checks">
-      {% for valore, etichetta in E.TIPI_OGGETTO.items() %}{{ c.spunta('tipo_oggetto', valore, etichetta, d) }}{% endfor %}
+    <span class="flabel subhead">Addestramento per l'utilizzo di</span>
+    <div class="righe" id="oggetti">
+      {% for o in (d.get('oggetti') or [{}]) %}{{ riga_oggetto(o) }}{% endfor %}
     </div>
-    {{ c.area('descrizione_oggetto', 'Quali attrezzature, macchine, impianti, dispositivi o sostanze', d) }}
+    <button type="button" class="btn sm aggiungi" data-aggiungi="oggetti">+ Aggiungi</button>
+    <template id="tpl-oggetti">{{ riga_oggetto({}) }}</template>
+    <datalist id="suggerimenti-oggetti">
+      {% for s in E.DPI_SUGGERITI %}<option value="{{ s }}">{% endfor %}
+    </datalist>
 
-    <div class="fgrid">
-      {{ c.testo('data_inizio', 'A partire dal', d, 'date') }}
-      {{ c.testo('ore_totali', 'Totale ore (minimo 40)', d, 'number', false, 'min="0" step="0.5"') }}
-    </div>
     {{ c.area('note_addestramento', 'Note', d) }}
-  </section>
-
-  <section class="panel">
-    <div class="panel-head"><h3>Fasi di lavoro e attività illustrate al lavoratore</h3></div>
-    {% set fasi = d.get('fasi_illustrate', {}) %}
-    {% for gruppo in ['Lavorazioni e operazioni', 'Uso corretto ed in sicurezza', 'DPI'] %}
-      <span class="flabel subhead">{{ gruppo }}</span>
-      <div class="checks wide">
-        {% for chiave, breve, estesa, g in E.FASI if g == gruppo %}
-        <label class="check"><input type="checkbox" name="{{ chiave }}"{% if fasi.get(chiave) %} checked{% endif %}> <span>{{ estesa }}</span></label>
-        {% endfor %}
-      </div>
-    {% endfor %}
-  </section>
-
-  <section class="panel">
-    <div class="panel-head"><h3>Esito dell'addestramento</h3></div>
-    <div class="checks wide">
-      {% for valore, etichetta in E.ESITI.items() %}{{ c.scelta('esito', valore, etichetta, d) }}{% endfor %}
-    </div>
-    {{ c.area('prescrizioni', 'Prescrizioni (se presenti)', d) }}
-    <label class="check conferma">
-      <input type="checkbox" name="conferma_addestratore" required{% if d.get('conferma_addestratore') %} checked{% endif %}>
-      <span>L'addestratore conferma quanto sopra dichiarato (in sostituzione della firma), ai sensi dell'art. 37 comma 5 del D.Lgs. 81/08.</span>
-    </label>
   </section>
 
   <div class="form-foot">
     <a class="btn ghost" href="{{ url_for('dettaglio', modulo_id=riga.id) if riga else url_for('index') }}">Annulla</a>
-    <span class="who">{% if riga %}Compilata da {{ riga.compilato_da_nome or riga.compilato_da or 'utente non registrato' }}{% else %}Verrà registrata a nome di <b>{{ utente.nome }}</b>{% endif %}</span>
-    <button type="submit" class="btn primary">{{ 'Salva modifiche' if riga else 'Invia scheda' }}</button>
+    <span class="who">{% if riga %}Compilata da {{ riga.compilato_da_nome or riga.compilato_da or 'utente non registrato' }}{% else %}Compilata da <b>{{ utente.nome }}</b>{% endif %}</span>
+    <div class="actions">
+      <button type="submit" class="btn" name="azione" value="termina">Salva e termina ora</button>
+      <button type="submit" class="btn primary" name="azione" value="salva">{{ 'Salva modifiche' if riga else 'Avvia addestramento' }}</button>
+    </div>
   </div>
 </form>
 {% endblock %}

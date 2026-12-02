@@ -34,7 +34,8 @@ DB_USER=root DB_PASSWORD=test pytest -q
 |---|---|
 | `tests/test_accesso.py` | intestazioni Authelia, proxy non fidato, utenti senza ruolo, CSRF, logout |
 | `tests/test_ruoli.py` | visibilità per amministratori e capireparto, 404 sulle schede altrui, eliminazione |
-| `tests/test_moduli.py` | salvataggio, ora italiana, modifica, compatibilità con le schede della versione 1, PDF, CSV |
+| `tests/test_moduli.py` | salvataggio, parte RSPP nascosta ai capireparto, ora italiana, modifica, compatibilità con le schede della versione 1, PDF, CSV |
+| `tests/test_flussi.py` | avvio e termine dell'addestramento, firme a schermo, segnalazione → analisi → chiusura, riapertura |
 | `tests/test_ldap.py` | modalità ldap con Active Directory simulato (ldap3 MOCK), account di emergenza |
 
 GitHub Actions (`.github/workflows/ci.yml`) esegue a ogni push e pull request: test con MySQL 8.4,
@@ -46,7 +47,10 @@ I dati di ogni scheda sono salvati in JSON (colonna `dati`): non servono modific
 
 1. **Form** — `templates/form_infortuni.html` o `form_addestramento.html`. Usare le macro di `templates/_campi.html`
    (`testo`, `area`, `sino`, `spunta`, `scelta`): ripopolano il valore anche nella pagina di modifica.
-2. **Lettura** — `leggi_infortuni()` o `leggi_addestramento()` in `app.py`: aggiungere la chiave al dizionario `dati`.
+2. **Lettura** — in `app.py`: `leggi_addestramento()` (avvio) o `leggi_termine()` (termine) per la scheda di
+   addestramento; `leggi_segnalazione()` (caporeparto) o `leggi_rspp()` (solo amministratore, aggiungere la chiave
+   anche a `CAMPI_RSPP` così resta nascosta ai capireparto) per il modulo infortuni. Se il campo è coperto dalla firma
+   del segnalante, aggiungerlo anche a `CAMPI_SEGNALAZIONE` in `firme.py`.
 3. **Etichette** — se il campo usa codici (scelte multiple), aggiungere il dizionario in `etichette.py`.
 4. **Dettaglio** — `templates/dettaglio.html`, con la macro `kv`.
 5. **PDF** — `_infortuni()` o `_addestramento()` in `pdf_export.py`.

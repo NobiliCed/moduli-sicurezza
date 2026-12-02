@@ -29,6 +29,14 @@ a un utente nominativo.
 - Container dell'app con utente non privilegiato; segreti in file montati in sola lettura, non in variabili
 - Limite di 2 MB al corpo delle richieste
 
+## Firme
+
+Le firme a schermo sono firme elettroniche semplici (art. 20 CAD): immagine del tratto, firmatario, data e ora,
+utente che le ha raccolte e impronta SHA-256 del contenuto. Non sono firme grafometriche e non contengono dati
+biometrici, quindi non richiedono tablet dedicati né le cautele previste per i dati biometrici (art. 9 GDPR).
+Una scheda conclusa non è modificabile; la riapertura (solo amministratori) annulla le firme dell'addestramento
+e quella dell'RSPP. Le firme sono cancellate insieme alla scheda.
+
 ## Tracciabilità
 
 Il log dell'app (`docker compose logs app`) registra login, invio, modifica ed eliminazione delle schede con il

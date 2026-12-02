@@ -93,27 +93,54 @@ def browser(app):
 
 
 def id_inviato(risposta):
-    return int(re.search(r"inviato=(\d+)", risposta.location).group(1))
+    """Numero della scheda appena creata, dal redirect (home con ?inviato=N oppure dettaglio)."""
+    trovato = re.search(r"inviato=(\d+)", risposta.location) or re.search(r"/archivio/(\d+)", risposta.location)
+    return int(trovato.group(1))
 
 
+def firma_png(vuota=False):
+    """Data URL di una firma finta disegnata con Pillow."""
+    import base64
+    import io
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (300, 120), (0, 0, 0, 0))
+    if not vuota:
+        ImageDraw.Draw(img).line([(20, 90), (80, 30), (140, 80), (220, 25), (280, 70)], fill=(12, 11, 11, 255), width=4)
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+# parte compilata da chi segnala (i campi RSPP inviati da un caporeparto devono essere ignorati)
 INFORTUNIO = {
-    "data": "2026-11-30", "infortunio": "si", "quasi_infortunio": "no",
-    "nominativo_coinvolto": "Niccolò D’Alessandro", "mansione_reparto": "Montaggio",
-    "data_accaduto": "2026-11-29", "ora_accaduto": "10:15",
-    "descrizione_accaduto": "Taglio al dito – costo stimato 50 € “urgente”",
-    "matrice_ambientale": ["aria", "acqua"],
+    "nominativo_coinvolto": "Niccolò D’Alessandro", "mansione": "Operatore", "reparto": "Montaggio",
+    "data_accaduto": "2026-11-29", "ora_accaduto": "10:15", "tipo_lavorazione": "Assemblaggio",
+    "lavoro_abituale": "si", "descrizione_accaduto": "Taglio al dito – costo stimato 50 € “urgente”",
+    "lesioni": "Taglio superficiale", "abbandonato_posto": "no", "pronto_soccorso": "no",
+    "medicato_azienda": "si", "dpi_indossati": "no", "dpi_quali": "Guanti",
     "pc_nominativo[]": ["Anna Bianchi", ""], "pc_reparto[]": ["Collaudo", ""],
     "pc_mansione[]": ["Operatrice", ""], "pc_ruolo[]": ["Testimone", ""],
-    "az_descrizione[]": ["Carter di protezione"], "az_tempi[]": ["30 gg"], "az_responsabile[]": ["RSPP"],
+    "note": "Nota del segnalante",
+}
+
+RSPP = {
+    "tipo_evento": "infortunio", "giorni_infortunio": "3",
+    "cause": ["errore_procedurale", "altro"], "causa_altro": "Fretta di fine turno",
+    "az_descrizione[]": ["Carter di protezione"], "az_tempi[]": ["30 gg"], "az_responsabile[]": ["Manutenzione"],
+    "note_rspp": "Analisi completata", "datore_lavoro": "Carlo Rossi", "rspp": "Ing. Verdi",
     "rls[]": ["R1", "", ""], "conferma_condivisione": "on",
 }
 
 ADDESTRAMENTO = {
-    "data_compilazione": "2026-11-30", "reparto": "Pulitura", "mansione": "Pulitore",
+    "reparto": "Pulitura", "mansione": "Pulitore", "data_inizio": "2026-11-30",
     "lavoratore_nome[]": ["Luca Verdi", "Marco Neri"], "lavoratore_assunzione[]": ["2026-10-01", ""],
-    "lavoratore_note[]": ["", ""], "lavoratore_conferma[]": ["si", "no"],
-    "motivazione": ["nuova_assunzione"], "addestratore_nome": "Pippo",
-    "addestratore_ruolo": "altro", "addestratore_ruolo_altro": "Capoturno",
-    "tipo_oggetto": ["macchina"], "ore_totali": "40", "sicurezze": "on", "dpi_obbligatori": "on",
-    "esito": "idoneo", "conferma_addestratore": "on",
+    "lavoratore_note[]": ["", ""], "motivazione": ["nuova_assunzione"], "contenuti": ["addestramento", "dpi"],
+    "addestratore_nome": "Pippo", "addestratore_ruolo": "altro", "addestratore_ruolo_altro": "Capoturno",
+    "ogg_tipo[]": ["macchina", "dpi"], "ogg_descrizione[]": ["Tornio CNC", "Guanti antitaglio"],
+    "note_addestramento": "Turno del mattino",
+}
+
+TERMINE = {
+    "ore_totali": "40", "sicurezze": "on", "dpi_obbligatori": "on",
+    "verifica": ["osservazione", "prova_pratica"], "esito": "competente", "prescrizioni": "",
 }

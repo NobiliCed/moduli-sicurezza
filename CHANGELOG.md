@@ -2,6 +2,32 @@
 
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/); versioni secondo [SemVer](https://semver.org/lang/it/).
 
+## [2.1.0] - 2026-12-02
+
+Campi allineati ai moduli in uso e percorsi di compilazione.
+
+### Aggiunto
+- **Scheda di addestramento a due fasi**: apertura (dati generali, lavoratori, contenuti ricevuti, addestratore,
+  "per l'utilizzo di") e **Termina addestramento** (fasi illustrate, ore, valutazione della competenza, firme);
+  la data di fine si registra in automatico. Pulsante "Salva e termina ora" per compilare tutto in una volta.
+- "Per l'utilizzo di" come righe ripetibili tipo (attrezzatura, macchina, impianto, dispositivo, DPI, sostanza) + descrizione
+- Contenuti ricevuti dal lavoratore (addestramento, formazione, informazione, consegna DPI), confermati con la firma
+- Valutazione della competenza: verifica (osservazione, prova pratica, colloquio) ed esiti del modulo in uso
+- **Segnalazione infortuni a due fasi**: il caporeparto segnala; l'amministratore (RSPP) compila tipologia evento,
+  matrice ambientale, giorni di infortunio, **analisi causa prevalente**, azioni correttive, riferimenti aziendali e chiude.
+  Stati: segnalata → in analisi → chiusa. La parte dell'RSPP non è visibile ai capireparto (pagine, PDF, CSV).
+- **Firme a schermo** (firma elettronica semplice, senza dati biometrici): lavoratori e addestratore al termine
+  dell'addestramento, segnalante e RSPP sulle segnalazioni. Ogni firma registra data, ora, chi l'ha raccolta e
+  l'impronta SHA-256 del contenuto firmato; se la scheda cambia dopo la firma viene segnalato.
+- PDF con le firme raccolte e riquadri vuoti per quelle da apporre a penna
+- Riapertura delle schede concluse (solo amministratori); archivio con stato, filtro "Aperte" e, per l'amministratore,
+  tipologia dell'evento
+
+### Modificato
+- Rimossi i campi "data compilazione" e la conferma con spunta per lavoratore
+- Mansione e reparto del coinvolto in due campi distinti; data dell'accaduto obbligatoria
+- Le schede della versione 2.0 restano leggibili e modificabili (conversione automatica in lettura)
+
 ## [2.0.0] - 2026-12-01
 
 Prima versione pubblicata nel repository.

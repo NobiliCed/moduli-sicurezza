@@ -44,8 +44,8 @@ consigliato limitare l'accesso anche nella regola di Authelia (vedi [installazio
 | `DB_USER` | — (obbligatoria) | |
 | `DB_PASSWORD` / `DB_PASSWORD_FILE` | — (obbligatoria) | |
 
-L'utente del database ha bisogno di `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX` sul proprio schema
-(`ALTER` serve alla migrazione automatica delle colonne).
+L'utente del database ha bisogno di `SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES` sul proprio schema
+(`ALTER` serve alla migrazione automatica delle colonne, `REFERENCES` alla tabella delle firme).
 
 ## LDAP (solo `AUTH_MODE=ldap`)
 

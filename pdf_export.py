@@ -1,5 +1,7 @@
 """Generazione del PDF di una scheda, nello stile del sistema grafico Nobili (Atlante)."""
 
+import base64
+import io
 import os
 from datetime import datetime
 
@@ -115,6 +117,7 @@ class SchedaPDF(FPDF):
 
     def campi(self, coppie):
         """Elenco etichetta/valore su due colonne, con interruzione di pagina corretta."""
+        self.set_fill_color(255, 255, 255)
         etichetta = FontFace(family=F, emphasis="BOLD", size_pt=7, color=ASH)
         valore = FontFace(family=F, emphasis=None, size_pt=9.5, color=INK)
         self.set_font(F, "", 9.5)
@@ -141,6 +144,7 @@ class SchedaPDF(FPDF):
             self.cell(0, 6, vuoto, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
             self.ln(1)
             return
+        self.set_fill_color(255, 255, 255)
         testa = FontFace(family=F, emphasis="BOLD", size_pt=7, color=ASH, fill_color=PAPER2)
         self.set_font(F, "", 9)
         self.set_text_color(*INK)
@@ -190,40 +194,93 @@ class SchedaPDF(FPDF):
         self.ln(8)
 
 
-def genera_pdf(riga, dati):
+    def firme(self, riquadri):
+        """Riquadri firma su due colonne: immagine della firma a schermo oppure spazio vuoto per la penna."""
+        if not riquadri:
+            return
+        larghezza = (self.epw - 6) / 2
+        altezza = 34
+        for i, (titolo, nome, firma) in enumerate(riquadri):
+            colonna = i % 2
+            if colonna == 0:
+                if self.get_y() + altezza > self.h - 22:
+                    self.add_page()
+                y = self.get_y()
+            x = self.l_margin + colonna * (larghezza + 6)
+            self.set_draw_color(*LINE)
+            self.set_line_width(0.2)
+            self.rect(x, y, larghezza, altezza)
+            self.set_xy(x + 3, y + 2)
+            self.set_font(F, "B", 6.5)
+            self.set_text_color(*ASH)
+            self.set_char_spacing(0.8)
+            self.cell(larghezza - 6, 3.5, titolo.upper())
+            self.set_char_spacing(0)
+            self.set_xy(x + 3, y + 5.8)
+            self.set_font(F, "", 9)
+            self.set_text_color(*INK)
+            self.cell(larghezza - 6, 4.5, nome or "")
+            if firma:
+                immagine = io.BytesIO(base64.b64decode(firma["immagine"]))
+                self.image(immagine, x=x + 3, y=y + 11, h=15, keep_aspect_ratio=True, w=larghezza - 6)
+                self.set_xy(x + 3, y + altezza - 5.5)
+                self.set_font(F, "", 6.5)
+                self.set_text_color(*ASH)
+                self.cell(larghezza - 6, 3.5,
+                          f"Firma elettronica semplice · {data_it(firma['firmato_il'])} · raccolta da {firma['raccolta_da']}")
+            else:
+                self.set_draw_color(*ASH)
+                self.line(x + 3, y + altezza - 7, x + larghezza - 3, y + altezza - 7)
+                self.set_xy(x + 3, y + altezza - 6)
+                self.set_font(F, "", 6.5)
+                self.set_text_color(*ASH)
+                self.cell(larghezza - 6, 3.5, "Firma")
+            if colonna == 1 or i == len(riquadri) - 1:
+                self.set_xy(self.l_margin, y + altezza + 4)
+
+
+def genera_pdf(riga, dati, firme=None, completo=True):
+    """completo=False: versione per i capireparto, senza la parte riservata all'RSPP."""
+    firme = firme or []
     tipo = riga["tipo"]
-    codice, titolo = E.TIPI_MODULO.get(tipo, ("", tipo))
-    meta = f"Scheda n. {riga['id']} · inviata il {data_it(riga['data_invio'])}"
+    codice, _ = E.TIPI_MODULO.get(tipo, ("", tipo))
+    meta = f"Scheda n. {riga['id']} · {E.stato_etichetta(tipo, riga.get('stato'))} · compilata"
     if riga.get("compilato_da_nome") or riga.get("compilato_da"):
-        meta += f" · compilata da {riga.get('compilato_da_nome') or riga.get('compilato_da')}"
+        meta += f" da {riga.get('compilato_da_nome') or riga.get('compilato_da')}"
+    meta += f" il {data_it(riga['data_invio'])}"
     if riga.get("modificato_il"):
-        meta += f" · modificata il {data_it(riga['modificato_il'])} da {riga.get('modificato_da') or '-'}"
+        meta += f" · ultima modifica {data_it(riga['modificato_il'])} ({riga.get('modificato_da') or '-'})"
 
-    titolo_breve = "Scheda di addestramento" if tipo == "addestramento" else "Rilevazione infortuni e incidenti"
-    pdf = SchedaPDF(codice, titolo_breve, meta)
+    titolo = "Scheda di addestramento" if tipo == "addestramento" else "Rilevazione infortuni e incidenti"
+    pdf = SchedaPDF(codice, titolo, meta)
     pdf.add_page()
-
     if tipo == "addestramento":
-        _addestramento(pdf, dati)
+        _addestramento(pdf, riga, dati, firme)
     else:
-        _infortuni(pdf, dati)
+        _infortuni(pdf, riga, dati, firme, completo)
     return bytes(pdf.output())
 
 
-def _addestramento(pdf, d):
+def _firma(firme, ruolo, indice=0):
+    return next((f for f in firme if f["ruolo"] == ruolo and f["indice"] == indice), None)
+
+
+def _addestramento(pdf, riga, d, firme):
     pdf.sezione("Dati generali")
     pdf.campi([
-        ("Data compilazione", data_it(d.get("data_compilazione"))),
         ("Reparto", d.get("reparto")),
         ("Mansione", d.get("mansione")),
+        ("Addestramento dal", data_it(d.get("data_inizio"))),
+        ("Terminato il", data_it(d.get("data_fine")) or ("in corso" if riga.get("stato") == "in_corso" else "")),
+        ("Motivazione", E.traduci(d.get("motivazione", []), E.MOTIVAZIONI)),
+        ("Il lavoratore riceve", E.traduci(d.get("contenuti", []), E.CONTENUTI)),
     ])
 
     pdf.sezione("Lavoratori in addestramento")
     pdf.tabella(
-        ["Lavoratore", "Data assunzione", "Note", "Conferma ricezione"],
-        [[l.get("nome"), data_it(l.get("data_assunzione")), l.get("note"), E.si_no(bool(l.get("conferma")))]
-         for l in d.get("lavoratori", [])],
-        (50, 30, pdf.epw - 115, 35),
+        ["Lavoratore", "Data assunzione", "Note"],
+        [[l.get("nome"), data_it(l.get("data_assunzione")), l.get("note")] for l in d.get("lavoratori", [])],
+        (60, 35, pdf.epw - 95),
     )
 
     ruolo = E.traduci(d.get("addestratore_ruolo"), E.RUOLI_ADDESTRATORE)
@@ -231,59 +288,71 @@ def _addestramento(pdf, d):
         ruolo = d.get("addestratore_ruolo_altro")
     pdf.sezione("Specifiche dell'addestramento")
     pdf.campi([
-        ("Motivazione", E.traduci(d.get("motivazione", []), E.MOTIVAZIONI)),
         ("Affiancamento a", d.get("addestratore_nome")),
         ("Ruolo addestratore", ruolo),
-        ("Addestramento su", E.traduci(d.get("tipo_oggetto", []), E.TIPI_OGGETTO)),
-        ("Descrizione", d.get("descrizione_oggetto")),
-        ("A partire dal", data_it(d.get("data_inizio"))),
-        ("Totale ore", d.get("ore_totali")),
         ("Note", d.get("note_addestramento")),
     ])
+    pdf.tabella(
+        ["Addestramento per l'utilizzo di", "Descrizione"],
+        [[E.traduci(o.get("tipo"), E.TIPI_OGGETTO), o.get("descrizione")] for o in d.get("oggetti", [])],
+        (55, pdf.epw - 55),
+        vuoto="Nessuna attrezzatura, macchina, impianto, dispositivo, DPI o sostanza indicata",
+    )
 
-    pdf.sezione("Fasi di lavoro e attività illustrate")
-    fasi = d.get("fasi_illustrate", {})
-    pdf.spunte([(breve, bool(fasi.get(chiave))) for chiave, breve, _, _ in E.FASI])
+    if riga.get("stato") == "terminato":
+        pdf.sezione("Fasi di lavoro e attività illustrate")
+        fasi = d.get("fasi_illustrate", {})
+        pdf.spunte([(breve, bool(fasi.get(chiave))) for chiave, breve, _, _ in E.FASI])
+        pdf.campi([("Totale ore", d.get("ore_totali"))])
 
-    pdf.sezione("Esito dell'addestramento")
-    pdf.campi([
-        ("Esito", E.traduci(d.get("esito"), E.ESITI)),
-        ("Prescrizioni", d.get("prescrizioni")),
-        ("Conferma addestratore", "Confermato (art. 37 c. 5 D.Lgs. 81/08)" if d.get("conferma_addestratore") else "No"),
-    ])
+        pdf.sezione("Esito dell'addestramento · valutazione della competenza")
+        pdf.campi([
+            ("Verifica mediante", E.traduci(d.get("verifica", []), E.VERIFICHE)),
+            ("Esito", E.traduci(d.get("esito"), E.ESITI)),
+            ("Prescrizioni", d.get("prescrizioni")),
+        ])
+
+    pdf.sezione("Firme")
+    if d.get("contenuti"):
+        pdf.set_font(F, "", 8.5)
+        pdf.set_text_color(*STONE)
+        pdf.multi_cell(0, 4.5, "Con la firma il lavoratore conferma di aver ricevuto: "
+                       + E.traduci(d.get("contenuti", []), E.CONTENUTI).lower() + ".",
+                       new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+    riquadri = [("Lavoratore", l.get("nome"), _firma(firme, "lavoratore", i))
+                for i, l in enumerate(d.get("lavoratori", []))]
+    riquadri.append(("Addestratore", d.get("addestratore_nome"), _firma(firme, "addestratore")))
+    pdf.firme(riquadri)
 
 
-def _infortuni(pdf, d):
-    pdf.sezione("Tipologia evento")
-    pdf.campi([
-        ("Data", data_it(d.get("data"))),
-        ("Tipo di evento", ", ".join(E.tipi_evento(d))),
-        ("Tipologia incidente", d.get("tipologia_incidente")),
-        ("Matrice ambientale", E.traduci(d.get("matrice_ambientale", []), E.MATRICI)),
-    ])
-
+def _infortuni(pdf, riga, d, firme, completo):
     accaduto = data_it(d.get("data_accaduto")) or ""
     if d.get("ora_accaduto"):
         accaduto = f"{accaduto} ore {d['ora_accaduto']}".strip()
     if not accaduto:
         accaduto = d.get("data_ora_accaduto")
     pdf.sezione("Dati dell'accaduto")
-    pdf.campi([
+    coppie = [
         ("Nominativo coinvolto", d.get("nominativo_coinvolto")),
-        ("Mansione/Reparto", d.get("mansione_reparto")),
+        ("Mansione", d.get("mansione")),
+        ("Reparto", d.get("reparto")),
         ("Data e ora", accaduto),
-        ("Luogo", d.get("luogo")),
+    ]
+    if d.get("luogo"):
+        coppie.append(("Luogo", d.get("luogo")))
+    coppie += [
         ("Lavorazione svolta", d.get("tipo_lavorazione")),
         ("Lavoro abituale", E.si_no(d.get("lavoro_abituale"))),
         ("Descrizione", d.get("descrizione_accaduto")),
         ("Lesioni", d.get("lesioni")),
-        ("Giorni infortunio/malattia", d.get("giorni_infortunio")),
-        ("Ha abbandonato il posto", E.si_no(d.get("abbandonato_posto"))),
+        ("Abbandono posto di lavoro", E.si_no(d.get("abbandonato_posto"))),
         ("Inviato al pronto soccorso", E.si_no(d.get("pronto_soccorso"))),
         ("Medicato in azienda", E.si_no(d.get("medicato_azienda"))),
-        ("DPI correttamente indossati", E.si_no(d.get("dpi_indossati"))),
+        ("DPI indossati correttamente", E.si_no(d.get("dpi_indossati"))),
         ("Quali DPI", d.get("dpi_quali")),
-    ])
+    ]
+    pdf.campi(coppie)
 
     pdf.sezione("Personale coinvolto")
     pdf.tabella(
@@ -292,23 +361,50 @@ def _infortuni(pdf, d):
          for p in d.get("personale_coinvolto", [])],
         (45, 35, 40, pdf.epw - 120),
     )
+    if d.get("note"):
+        pdf.campi([("Note", d.get("note"))])
 
-    pdf.sezione("Azioni correttive")
-    pdf.tabella(
-        ["Descrizione", "Tempi di attuazione", "Responsabile"],
-        [[a.get("descrizione"), a.get("tempi"), a.get("responsabile")]
-         for a in d.get("azioni_correttive", [])],
-        (pdf.epw - 85, 40, 45),
-        vuoto="Nessuna indicata",
-    )
+    if completo:
+        pdf.sezione("Tipologia evento · a cura dell'RSPP")
+        coppie = [("Evento", E.traduci(d.get("tipo_evento"), E.TIPI_EVENTO) or "da classificare")]
+        if d.get("tipo_evento") == "incidente_ambientale" or d.get("matrice_ambientale"):
+            coppie.append(("Matrice ambientale", E.traduci(d.get("matrice_ambientale", []), E.MATRICI)))
+        coppie.append(("Giorni di infortunio/malattia", d.get("giorni_infortunio")))
+        pdf.campi(coppie)
 
-    pdf.sezione("Note e riferimenti aziendali")
-    pdf.campi([
-        ("Note", d.get("note")),
-        ("Datore di lavoro", d.get("datore_lavoro")),
-        ("Resp. Personale", d.get("resp_personale")),
-        ("Dirigente", d.get("dirigente")),
-        ("RSPP", d.get("rspp")),
-        ("RLS", ", ".join(r for r in d.get("rls", []) if r)),
-        ("Condivisione", "Scheda condivisa con i riferimenti indicati" if d.get("conferma_condivisione") else "No"),
-    ])
+        pdf.sezione("Analisi causa prevalente · a cura dell'RSPP")
+        cause = [E.CAUSE.get(c, c) + (f": {d.get('causa_altro')}" if c == "altro" and d.get("causa_altro") else "")
+                 for c in d.get("cause", [])]
+        pdf.campi([("Cause", "; ".join(cause))])
+
+        pdf.sezione("Azioni correttive · a cura dell'RSPP")
+        pdf.tabella(
+            ["Descrizione", "Tempi di attuazione", "Responsabile"],
+            [[a.get("descrizione"), a.get("tempi"), a.get("responsabile")] for a in d.get("azioni_correttive", [])],
+            (pdf.epw - 85, 40, 45),
+            vuoto="Nessuna indicata",
+        )
+        if d.get("note_rspp"):
+            pdf.campi([("Note dell'RSPP", d.get("note_rspp"))])
+
+        pdf.sezione("Riferimenti aziendali coinvolti")
+        pdf.campi([
+            ("Datore di lavoro", d.get("datore_lavoro")),
+            ("Resp. Personale", d.get("resp_personale")),
+            ("Dirigente", d.get("dirigente")),
+            ("RSPP", d.get("rspp")),
+            ("RLS", ", ".join(r for r in d.get("rls", []) if r)),
+            ("Condivisione", "Scheda condivisa con i riferimenti indicati" if d.get("conferma_condivisione") else "No"),
+        ])
+
+    pdf.sezione("Firme")
+    riquadri = [
+        ("Segnalante", riga.get("compilato_da_nome") or riga.get("compilato_da"), _firma(firme, "segnalante")),
+        ("Lavoratore coinvolto", d.get("nominativo_coinvolto"), None),
+    ]
+    if completo:
+        riquadri += [
+            ("RSPP", d.get("rspp"), _firma(firme, "rspp")),
+            ("Datore di lavoro", d.get("datore_lavoro"), None),
+        ]
+    pdf.firme(riquadri)

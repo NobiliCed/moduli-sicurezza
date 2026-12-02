@@ -27,11 +27,13 @@ from zoneinfo import ZoneInfo
 import mysql.connector
 from flask import (Flask, Response, abort, g, redirect, render_template,
                    request, session, url_for)
+from werkzeug.exceptions import Forbidden
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import auth
 import config
 import etichette as E
+import firme as F
 from pdf_export import data_it, genera_pdf
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -46,7 +48,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=config.SESSION_COOKIE_SECURE,
     SESSION_COOKIE_NAME="nobili_ssl",
     PERMANENT_SESSION_LIFETIME=config.SESSION_DURATA,
-    MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+    MAX_CONTENT_LENGTH=6 * 1024 * 1024,   # le firme a schermo viaggiano come immagini
 )
 
 
@@ -81,6 +83,7 @@ _COLONNE_NUOVE = {
     "compilato_da_nome": "VARCHAR(255) NULL",
     "modificato_da": "VARCHAR(150) NULL",
     "modificato_il": "VARCHAR(30) NULL",
+    "stato": "VARCHAR(20) NULL",
 }
 
 
@@ -112,7 +115,8 @@ def init_db():
             compilato_da VARCHAR(150) NULL,
             compilato_da_nome VARCHAR(255) NULL,
             modificato_da VARCHAR(150) NULL,
-            modificato_il VARCHAR(30) NULL
+            modificato_il VARCHAR(30) NULL,
+            stato VARCHAR(20) NULL
         ) DEFAULT CHARSET=utf8mb4
         """
     )
@@ -140,6 +144,10 @@ def init_db():
             except mysql.connector.Error as errore:
                 if errore.errno != 1060:  # 1060 = colonna già esistente (altro worker)
                     raise
+    # schede delle versioni precedenti: considerate concluse
+    cursore.execute("UPDATE moduli SET stato = 'terminato' WHERE stato IS NULL AND tipo = 'addestramento'")
+    cursore.execute("UPDATE moduli SET stato = 'chiusa' WHERE stato IS NULL AND tipo = 'infortuni'")
+    F.crea_tabella(cursore)
     conn.commit()
     cursore.close()
     conn.close()
@@ -329,10 +337,14 @@ def errore_400(_):
 
 
 @app.errorhandler(403)
-def errore_403(_):
-    return render_template("errore.html", codice=403, titolo="Accesso non consentito",
-                           messaggio="Il sito è riservato ai capireparto e agli amministratori della "
-                                     "piattaforma. Se ti serve l'accesso, chiedi all'ufficio IT."), 403
+def errore_403(errore):
+    messaggio = ("Il sito è riservato ai capireparto e agli amministratori della "
+                 "piattaforma. Se ti serve l'accesso, chiedi all'ufficio IT.")
+    if errore.description and errore.description != Forbidden.description:
+        messaggio = errore.description
+    return render_template("errore.html", codice=403, titolo="Operazione non consentita"
+                           if utente_corrente() and utente_corrente().get("ruolo") else "Accesso non consentito",
+                           messaggio=messaggio), 403
 
 
 @app.errorhandler(404)
@@ -357,131 +369,212 @@ def _righe(form, campi, obbligatorio):
     return righe
 
 
+def _t(form, nome):
+    return form.get(nome, "").strip()
+
+
+# --- DoAS 02-08 -------------------------------------------------------
+
 def leggi_addestramento(form):
-    lavoratori = _righe(form, {
-        "nome": "lavoratore_nome[]",
-        "data_assunzione": "lavoratore_assunzione[]",
-        "note": "lavoratore_note[]",
-        "conferma": "lavoratore_conferma[]",
-    }, "nome")
-    for l in lavoratori:
-        l["conferma"] = l["conferma"] == "si"
-
+    """Parte compilata all'apertura dell'addestramento."""
     dati = {
-        "data_compilazione": form.get("data_compilazione", ""),
-        "reparto": form.get("reparto", "").strip(),
-        "mansione": form.get("mansione", "").strip(),
-        "lavoratori": lavoratori,
+        "reparto": _t(form, "reparto"),
+        "mansione": _t(form, "mansione"),
+        "lavoratori": _righe(form, {
+            "nome": "lavoratore_nome[]",
+            "data_assunzione": "lavoratore_assunzione[]",
+            "note": "lavoratore_note[]",
+        }, "nome"),
         "motivazione": form.getlist("motivazione"),
-        "addestratore_nome": form.get("addestratore_nome", "").strip(),
+        "contenuti": [c for c in form.getlist("contenuti") if c in E.CONTENUTI],
+        "addestratore_nome": _t(form, "addestratore_nome"),
         "addestratore_ruolo": form.get("addestratore_ruolo", ""),
-        "addestratore_ruolo_altro": form.get("addestratore_ruolo_altro", "").strip(),
-        "tipo_oggetto": form.getlist("tipo_oggetto"),
-        "descrizione_oggetto": form.get("descrizione_oggetto", "").strip(),
+        "addestratore_ruolo_altro": _t(form, "addestratore_ruolo_altro"),
+        "oggetti": _righe(form, {"descrizione": "ogg_descrizione[]", "tipo": "ogg_tipo[]"}, "descrizione"),
         "data_inizio": form.get("data_inizio", ""),
-        "ore_totali": form.get("ore_totali", ""),
-        "note_addestramento": form.get("note_addestramento", "").strip(),
-        "fasi_illustrate": {f: (f in form) for f in E.FASI_CHIAVI},
-        "esito": form.get("esito", ""),
-        "prescrizioni": form.get("prescrizioni", "").strip(),
-        "conferma_addestratore": "conferma_addestratore" in form,
+        "note_addestramento": _t(form, "note_addestramento"),
     }
-    riepilogo = f"{len(lavoratori)} lavoratore/i - {dati['mansione']}"
-    return dati, dati["data_compilazione"], dati["reparto"], riepilogo
+    return dati
 
 
-def leggi_infortuni(form):
-    personale = _righe(form, {
-        "nominativo": "pc_nominativo[]",
-        "reparto": "pc_reparto[]",
-        "mansione": "pc_mansione[]",
-        "ruolo": "pc_ruolo[]",
-    }, "nominativo")
-    azioni = _righe(form, {
-        "descrizione": "az_descrizione[]",
-        "tempi": "az_tempi[]",
-        "responsabile": "az_responsabile[]",
-    }, "descrizione")
+def leggi_termine(form):
+    """Parte compilata con «Termina addestramento»."""
+    return {
+        "ore_totali": form.get("ore_totali", ""),
+        "fasi_illustrate": {f: (f in form) for f in E.FASI_CHIAVI},
+        "verifica": [v for v in form.getlist("verifica") if v in E.VERIFICHE],
+        "esito": form.get("esito", "") if form.get("esito") in E.ESITI else "",
+        "prescrizioni": _t(form, "prescrizioni"),
+    }
 
-    data_accaduto = form.get("data_accaduto", "")
-    ora_accaduto = form.get("ora_accaduto", "")
-    dati = {
-        "infortunio": form.get("infortunio", ""),
-        "quasi_infortunio": form.get("quasi_infortunio", ""),
-        "incidente": form.get("incidente", ""),
-        "malore": form.get("malore", ""),
-        "incidente_ambientale": form.get("incidente_ambientale", ""),
-        "data": form.get("data", ""),
-        "tipologia_incidente": form.get("tipologia_incidente", "").strip(),
-        "matrice_ambientale": form.getlist("matrice_ambientale"),
-        "nominativo_coinvolto": form.get("nominativo_coinvolto", "").strip(),
-        "mansione_reparto": form.get("mansione_reparto", "").strip(),
-        "data_accaduto": data_accaduto,
-        "ora_accaduto": ora_accaduto,
-        "data_ora_accaduto": f"{data_accaduto} {ora_accaduto}".strip(),
-        "luogo": form.get("luogo", "").strip(),
-        "tipo_lavorazione": form.get("tipo_lavorazione", "").strip(),
+
+def colonne_addestramento(dati):
+    n = len(dati.get("lavoratori", []))
+    riepilogo = f"{n} lavoratore/i - {dati.get('mansione') or dati.get('reparto') or 'addestramento'}"
+    return dati.get("data_inizio", ""), dati.get("reparto", ""), riepilogo[:255]
+
+
+# --- DoAS 08-02 -------------------------------------------------------
+
+def leggi_segnalazione(form):
+    """Parte compilata da chi segnala l'evento (caporeparto o amministratore)."""
+    return {
+        "nominativo_coinvolto": _t(form, "nominativo_coinvolto"),
+        "mansione": _t(form, "mansione"),
+        "reparto": _t(form, "reparto"),
+        "data_accaduto": form.get("data_accaduto", ""),
+        "ora_accaduto": form.get("ora_accaduto", ""),
+        "tipo_lavorazione": _t(form, "tipo_lavorazione"),
         "lavoro_abituale": form.get("lavoro_abituale", ""),
-        "descrizione_accaduto": form.get("descrizione_accaduto", "").strip(),
-        "lesioni": form.get("lesioni", "").strip(),
-        "giorni_infortunio": form.get("giorni_infortunio", ""),
+        "descrizione_accaduto": _t(form, "descrizione_accaduto"),
+        "lesioni": _t(form, "lesioni"),
         "abbandonato_posto": form.get("abbandonato_posto", ""),
         "pronto_soccorso": form.get("pronto_soccorso", ""),
         "medicato_azienda": form.get("medicato_azienda", ""),
         "dpi_indossati": form.get("dpi_indossati", ""),
-        "dpi_quali": form.get("dpi_quali", "").strip(),
-        "personale_coinvolto": personale,
-        "azioni_correttive": azioni,
-        "note": form.get("note", "").strip(),
-        "datore_lavoro": form.get("datore_lavoro", "").strip(),
-        "resp_personale": form.get("resp_personale", "").strip(),
-        "dirigente": form.get("dirigente", "").strip(),
-        "rspp": form.get("rspp", "").strip(),
+        "dpi_quali": _t(form, "dpi_quali"),
+        "personale_coinvolto": _righe(form, {
+            "nominativo": "pc_nominativo[]",
+            "reparto": "pc_reparto[]",
+            "mansione": "pc_mansione[]",
+            "ruolo": "pc_ruolo[]",
+        }, "nominativo"),
+        "note": _t(form, "note"),
+    }
+
+
+CAMPI_RSPP = ("tipo_evento", "matrice_ambientale", "giorni_infortunio", "cause", "causa_altro",
+              "azioni_correttive", "note_rspp", "datore_lavoro", "resp_personale", "dirigente",
+              "rspp", "rls", "conferma_condivisione")
+
+
+def leggi_rspp(form):
+    """Parte riservata all'RSPP (amministratore)."""
+    tipo = form.get("tipo_evento", "")
+    return {
+        "tipo_evento": tipo if tipo in E.TIPI_EVENTO_SCELTA else "",
+        "matrice_ambientale": form.getlist("matrice_ambientale") if tipo == "incidente_ambientale" else [],
+        "giorni_infortunio": form.get("giorni_infortunio", ""),
+        "cause": [c for c in form.getlist("cause") if c in E.CAUSE],
+        "causa_altro": _t(form, "causa_altro") if "altro" in form.getlist("cause") else "",
+        "azioni_correttive": _righe(form, {
+            "descrizione": "az_descrizione[]",
+            "tempi": "az_tempi[]",
+            "responsabile": "az_responsabile[]",
+        }, "descrizione"),
+        "note_rspp": _t(form, "note_rspp"),
+        "datore_lavoro": _t(form, "datore_lavoro"),
+        "resp_personale": _t(form, "resp_personale"),
+        "dirigente": _t(form, "dirigente"),
+        "rspp": _t(form, "rspp"),
         "rls": [r.strip() for r in form.getlist("rls[]")],
         "conferma_condivisione": "conferma_condivisione" in form,
     }
-    riepilogo = ", ".join(E.tipi_evento(dati)) or dati["tipologia_incidente"] or "Evento"
-    if dati["nominativo_coinvolto"]:
-        riepilogo += f" - {dati['nominativo_coinvolto']}"
-    return dati, dati["data"], dati["mansione_reparto"], riepilogo[:255]
 
 
-LETTORI = {"addestramento": leggi_addestramento, "infortuni": leggi_infortuni}
-TEMPLATE_FORM = {"addestramento": "form_addestramento.html", "infortuni": "form_infortuni.html"}
+def ha_dati_rspp(dati):
+    return any(dati.get(k) for k in CAMPI_RSPP)
 
 
-def _prepara_per_form(tipo, dati):
-    """Adatta i dati salvati con versioni precedenti per ripopolare il form."""
-    dati = dict(dati)
-    if tipo == "infortuni" and "data_accaduto" not in dati:
-        parti = (dati.get("data_ora_accaduto") or "").split(" ")
-        if parti and len(parti[0]) == 10 and parti[0][4] == "-":
-            dati["data_accaduto"] = parti[0]
-            if len(parti) > 1 and ":" in parti[1]:
-                dati["ora_accaduto"] = parti[1]
+def colonne_infortuni(dati):
+    parti = [p for p in (dati.get("nominativo_coinvolto"), dati.get("reparto")) if p]
+    riepilogo = " · ".join(parti) or "Segnalazione"
+    return dati.get("data_accaduto", ""), dati.get("reparto", ""), riepilogo[:255]
+
+
+def vista_per(utente, tipo, dati):
+    """Dati mostrabili all'utente: ai capireparto non arriva la parte dell'RSPP."""
+    if tipo == "infortuni" and not utente.get("admin"):
+        return {k: v for k, v in dati.items()
+                if k not in CAMPI_RSPP and k not in ("infortunio", "quasi_infortunio", "incidente",
+                                                     "malore", "incidente_ambientale", "tipologia_incidente")}
     return dati
 
+
+# ======================================================================
+# Permessi sulle schede
+# ======================================================================
+
+def _proprietario(riga):
+    return riga.get("compilato_da") == utente_corrente()["username"]
+
+
+def chiusa(riga):
+    return (riga["tipo"] == "addestramento" and riga.get("stato") == "terminato") or \
+           (riga["tipo"] == "infortuni" and riga.get("stato") == "chiusa")
+
+
+def puo_modificare(riga):
+    if chiusa(riga):
+        return False          # prima va riaperta dall'amministratore
+    return utente_corrente().get("admin") or _proprietario(riga)
+
+
+def puo_terminare(riga):
+    return riga["tipo"] == "addestramento" and riga.get("stato") == "in_corso" and \
+        (utente_corrente().get("admin") or _proprietario(riga))
+
+
+@app.context_processor
+def permessi_template():
+    return {"puo_modificare": puo_modificare, "puo_terminare": puo_terminare, "chiusa": chiusa}
+
+
+# ======================================================================
+# Salvataggio
+# ======================================================================
 
 def _ora():
     return adesso().isoformat(timespec="seconds")
 
 
-def _salva_nuovo(tipo):
-    dati, data_evento, reparto, riepilogo = LETTORI[tipo](request.form)
+def _firma_dal_form(nome_campo):
+    return F.immagine_valida(request.form.get(nome_campo, ""))
+
+
+def _inserisci(tipo, stato, dati, colonne):
     u = utente_corrente()
-    db = get_db()
-    cursore = db.cursor()
+    data_evento, reparto, riepilogo = colonne
+    cursore = get_db().cursor()
     cursore.execute(
         "INSERT INTO moduli (tipo, data_invio, data_evento, reparto, riepilogo, dati, "
-        "compilato_da, compilato_da_nome) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        "compilato_da, compilato_da_nome, stato) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (tipo, _ora(), data_evento, reparto, riepilogo,
-         json.dumps(dati, ensure_ascii=False), u["username"], u["nome"]),
+         json.dumps(dati, ensure_ascii=False), u["username"], u["nome"], stato),
     )
-    db.commit()
     nuovo_id = cursore.lastrowid
     cursore.close()
-    log.info("Scheda %s #%s inviata da %s", tipo, nuovo_id, u["username"])
+    log.info("Scheda %s #%s creata da %s", tipo, nuovo_id, u["username"])
     return nuovo_id
+
+
+def _aggiorna(modulo_id, stato, dati, colonne):
+    u = utente_corrente()
+    data_evento, reparto, riepilogo = colonne
+    cursore = get_db().cursor()
+    cursore.execute(
+        "UPDATE moduli SET data_evento = %s, reparto = %s, riepilogo = %s, dati = %s, stato = %s, "
+        "modificato_da = %s, modificato_il = %s WHERE id = %s",
+        (data_evento, reparto, riepilogo, json.dumps(dati, ensure_ascii=False), stato,
+         u["nome"], _ora(), modulo_id),
+    )
+    cursore.close()
+
+
+def _salva_firma(modulo_id, tipo, ruolo, nome, dati, nome_campo, indice=0):
+    immagine = _firma_dal_form(nome_campo)
+    if not immagine:
+        return False
+    cursore = get_db().cursor()
+    F.salva(cursore, modulo_id, tipo, ruolo, nome, immagine, utente_corrente()["nome"], _ora(), dati, indice)
+    cursore.close()
+    return True
+
+
+def _stato_infortunio(dati, chiudi):
+    if chiudi:
+        return "chiusa"
+    return "in_analisi" if ha_dati_rspp(dati) else "segnalata"
 
 
 # ======================================================================
@@ -498,20 +591,35 @@ def index():
 @login_required
 def addestramento():
     if request.method == "POST":
-        nuovo_id = _salva_nuovo("addestramento")
-        return redirect(url_for("index", inviato=nuovo_id))
-    return render_template("form_addestramento.html", d={}, riga=None,
-                           oggi=adesso().date().isoformat())
+        dati = leggi_addestramento(request.form)
+        nuovo_id = _inserisci("addestramento", "in_corso", dati, colonne_addestramento(dati))
+        get_db().commit()
+        if request.form.get("azione") == "termina":
+            return redirect(url_for("termina", modulo_id=nuovo_id))
+        return redirect(url_for("dettaglio", modulo_id=nuovo_id, msg="creata"))
+    return render_template("form_addestramento.html", d={"data_inizio": adesso().date().isoformat()}, riga=None)
 
 
 @app.route("/infortuni", methods=["GET", "POST"])
 @login_required
 def infortuni():
+    u = utente_corrente()
     if request.method == "POST":
-        nuovo_id = _salva_nuovo("infortuni")
+        dati = leggi_segnalazione(request.form)
+        chiudi = False
+        if u["admin"]:
+            dati.update(leggi_rspp(request.form))
+            chiudi = request.form.get("azione") == "chiudi"
+        if chiudi:
+            dati.update(chiusa_il=_ora(), chiusa_da=u["nome"])
+        nuovo_id = _inserisci("infortuni", _stato_infortunio(dati, chiudi), dati, colonne_infortuni(dati))
+        _salva_firma(nuovo_id, "infortuni", "segnalante", u["nome"], dati, "firma_segnalante")
+        if chiudi:
+            _salva_firma(nuovo_id, "infortuni", "rspp", dati.get("rspp") or u["nome"], dati, "firma_rspp")
+        get_db().commit()
         return redirect(url_for("index", inviato=nuovo_id))
-    return render_template("form_infortuni.html", d={}, riga=None,
-                           oggi=adesso().date().isoformat())
+    return render_template("form_infortuni.html",
+                           d={"data_accaduto": adesso().date().isoformat()}, riga=None, firme_scheda=[])
 
 
 def _carica(modulo_id):
@@ -526,17 +634,28 @@ def _carica(modulo_id):
     return riga, json.loads(riga["dati"])
 
 
+def _firme(riga, dati):
+    cursore = get_db().cursor(dictionary=True)
+    elenco = F.carica(cursore, riga["id"], riga["tipo"], dati)
+    cursore.close()
+    if riga["tipo"] == "infortuni" and not utente_corrente().get("admin"):
+        elenco = [f for f in elenco if f["ruolo"] != "rspp"]
+    return elenco
+
+
 @app.route("/archivio")
 @login_required
 def archivio():
     tipo_filtro = request.args.get("tipo", "")
-    if tipo_filtro not in ("", "addestramento", "infortuni"):
+    if tipo_filtro not in ("", "addestramento", "infortuni", "aperte"):
         tipo_filtro = ""
     testo_filtro = request.args.get("q", "").strip()
 
     condizione, params = filtro_visibilita()
     query = f"SELECT * FROM moduli WHERE {condizione}"
-    if tipo_filtro:
+    if tipo_filtro == "aperte":
+        query += " AND stato IN ('in_corso', 'segnalata', 'in_analisi')"
+    elif tipo_filtro:
         query += " AND tipo = %s"
         params.append(tipo_filtro)
     if testo_filtro:
@@ -548,12 +667,17 @@ def archivio():
     cursore = db.cursor(dictionary=True)
     cursore.execute(query, params)
     righe = cursore.fetchall()
+    if utente_corrente().get("admin"):
+        for r in righe:   # tipologia dell'evento: colonna riservata all'amministratore
+            if r["tipo"] == "infortuni":
+                r["evento"] = E.traduci(E.normalizza("infortuni", json.loads(r["dati"])).get("tipo_evento"),
+                                        E.TIPI_EVENTO)
 
     trenta_giorni = (adesso() - timedelta(days=30)).isoformat(timespec="seconds")
     cursore.execute(
         "SELECT COUNT(*) AS totale, "
-        "SUM(tipo = 'infortuni') AS infortuni, "
-        "SUM(tipo = 'addestramento') AS addestramento, "
+        "SUM(tipo = 'infortuni' AND stato <> 'chiusa') AS infortuni_aperti, "
+        "SUM(tipo = 'addestramento' AND stato = 'in_corso') AS addestramenti_in_corso, "
         f"SUM(data_invio >= %s) AS recenti FROM moduli WHERE {condizione}",
         [trenta_giorni] + filtro_visibilita()[1],
     )
@@ -569,8 +693,9 @@ def archivio():
 @login_required
 def dettaglio(modulo_id):
     riga, dati = _carica(modulo_id)
-    return render_template("dettaglio.html", riga=riga, dati=dati,
-                           messaggio=request.args.get("msg"))
+    d = E.normalizza(riga["tipo"], dati)
+    return render_template("dettaglio.html", riga=riga, dati=vista_per(utente_corrente(), riga["tipo"], d),
+                           firme_scheda=_firme(riga, dati), messaggio=request.args.get("msg"))
 
 
 @app.route("/archivio/<int:modulo_id>/modifica", methods=["GET", "POST"])
@@ -578,27 +703,100 @@ def dettaglio(modulo_id):
 def modifica(modulo_id):
     riga, dati = _carica(modulo_id)
     tipo = riga["tipo"]
-    if tipo not in LETTORI:
-        abort(404)
+    if not puo_modificare(riga):
+        abort(403, "La scheda è conclusa: per modificarla un amministratore deve prima riaprirla."
+              if chiusa(riga) else None)
+    u = utente_corrente()
 
     if request.method == "POST":
-        nuovi, data_evento, reparto, riepilogo = LETTORI[tipo](request.form)
-        u = utente_corrente()
-        db = get_db()
-        cursore = db.cursor()
-        cursore.execute(
-            "UPDATE moduli SET data_evento = %s, reparto = %s, riepilogo = %s, dati = %s, "
-            "modificato_da = %s, modificato_il = %s WHERE id = %s",
-            (data_evento, reparto, riepilogo, json.dumps(nuovi, ensure_ascii=False),
-             u["nome"], _ora(), modulo_id),
-        )
-        db.commit()
-        cursore.close()
+        if tipo == "addestramento":
+            nuovi = dict(dati)
+            nuovi.update(leggi_addestramento(request.form))
+            for vecchio in ("tipo_oggetto", "descrizione_oggetto", "data_compilazione"):
+                nuovi.pop(vecchio, None)
+            _aggiorna(modulo_id, riga["stato"], nuovi, colonne_addestramento(nuovi))
+            get_db().commit()
+            if request.form.get("azione") == "termina":
+                return redirect(url_for("termina", modulo_id=modulo_id))
+        else:
+            nuovi = dict(dati)                         # la parte dell'RSPP resta com'è...
+            nuovi.update(leggi_segnalazione(request.form))
+            chiudi = False
+            if u["admin"]:                             # ...a meno che modifichi l'amministratore
+                nuovi.update(leggi_rspp(request.form))
+                chiudi = request.form.get("azione") == "chiudi"
+            if chiudi:
+                nuovi.update(chiusa_il=_ora(), chiusa_da=u["nome"])
+            _aggiorna(modulo_id, _stato_infortunio(nuovi, chiudi), nuovi, colonne_infortuni(nuovi))
+            if _proprietario(riga):                    # la firma del segnalante la mette solo lui
+                _salva_firma(modulo_id, tipo, "segnalante", u["nome"], nuovi, "firma_segnalante")
+            if chiudi:
+                _salva_firma(modulo_id, tipo, "rspp", nuovi.get("rspp") or u["nome"], nuovi, "firma_rspp")
+            get_db().commit()
         log.info("Scheda #%s modificata da %s", modulo_id, u["username"])
         return redirect(url_for("dettaglio", modulo_id=modulo_id, msg="modificata"))
 
-    return render_template(TEMPLATE_FORM[tipo], d=_prepara_per_form(tipo, dati), riga=riga,
+    d = E.normalizza(tipo, dati)
+    if tipo == "addestramento":
+        return render_template("form_addestramento.html", d=d, riga=riga)
+    return render_template("form_infortuni.html", d=vista_per(u, tipo, d), riga=riga,
+                           firme_scheda=_firme(riga, dati))
+
+
+@app.route("/archivio/<int:modulo_id>/termina", methods=["GET", "POST"])
+@login_required
+def termina(modulo_id):
+    riga, dati = _carica(modulo_id)
+    if not puo_terminare(riga):
+        abort(403, "Questo addestramento è già terminato." if chiusa(riga) else None)
+    d = E.normalizza("addestramento", dati)
+    errore = None
+    if request.method == "POST":
+        termine = leggi_termine(request.form)
+        if not termine["esito"]:
+            errore = "Indica l'esito dell'addestramento."
+            d.update(termine)
+        else:
+            u = utente_corrente()
+            d.update(termine)
+            d.update(data_fine=adesso().date().isoformat(), terminato_da=u["nome"])
+            _aggiorna(modulo_id, "terminato", d, colonne_addestramento(d))
+            firmate = 0
+            for i, lav in enumerate(d.get("lavoratori", [])):
+                firmate += _salva_firma(modulo_id, "addestramento", "lavoratore", lav.get("nome"), d,
+                                        f"firma_lavoratore_{i}", indice=i)
+            firmate += _salva_firma(modulo_id, "addestramento", "addestratore",
+                                    d.get("addestratore_nome") or "Addestratore", d, "firma_addestratore")
+            get_db().commit()
+            log.info("Addestramento #%s terminato da %s (%s firme)", modulo_id, u["username"], firmate)
+            return redirect(url_for("dettaglio", modulo_id=modulo_id, msg="terminato"))
+    return render_template("termina_addestramento.html", riga=riga, d=d, errore=errore,
                            oggi=adesso().date().isoformat())
+
+
+@app.route("/archivio/<int:modulo_id>/riapri", methods=["POST"])
+@admin_required
+def riapri(modulo_id):
+    riga, dati = _carica(modulo_id)
+    if not chiusa(riga):
+        return redirect(url_for("dettaglio", modulo_id=modulo_id))
+    cursore = get_db().cursor()
+    if riga["tipo"] == "addestramento":
+        for k in ("data_fine", "terminato_da"):
+            dati.pop(k, None)
+        F.elimina(cursore, modulo_id)               # le firme valevano per la versione chiusa
+        stato = "in_corso"
+    else:
+        for k in ("chiusa_il", "chiusa_da"):
+            dati.pop(k, None)
+        F.elimina(cursore, modulo_id, ["rspp"])
+        stato = "in_analisi"
+    cursore.close()
+    _aggiorna(modulo_id, stato, dati,
+              colonne_addestramento(dati) if riga["tipo"] == "addestramento" else colonne_infortuni(dati))
+    get_db().commit()
+    log.warning("Scheda #%s riaperta da %s", modulo_id, utente_corrente()["username"])
+    return redirect(url_for("dettaglio", modulo_id=modulo_id, msg="riaperta"))
 
 
 @app.route("/archivio/<int:modulo_id>/elimina", methods=["POST"])
@@ -618,8 +816,10 @@ def elimina(modulo_id):
 @login_required
 def esporta_pdf(modulo_id):
     riga, dati = _carica(modulo_id)
+    u = utente_corrente()
+    d = vista_per(u, riga["tipo"], E.normalizza(riga["tipo"], dati))
     return Response(
-        genera_pdf(riga, dati),
+        genera_pdf(riga, d, _firme(riga, dati), completo=u.get("admin", False)),
         mimetype="application/pdf",
         headers={"Content-Disposition": f"attachment; filename=scheda_{modulo_id}.pdf"},
     )
@@ -633,16 +833,20 @@ def esporta_csv():
     cursore.execute(f"SELECT * FROM moduli WHERE {condizione} ORDER BY id DESC", params)
     righe = cursore.fetchall()
     cursore.close()
+    u = utente_corrente()
 
     output = io.StringIO()
     output.write("﻿")  # BOM: Excel apre correttamente le lettere accentate
     writer = csv.writer(output, delimiter=";")
-    writer.writerow(["id", "tipo", "data_invio", "data_evento", "reparto", "riepilogo",
+    writer.writerow(["id", "tipo", "stato", "data_invio", "data_evento", "reparto", "riepilogo",
                      "compilato_da", "modificato_da", "modificato_il", "dati_json"])
     for r in righe:
-        writer.writerow([r["id"], r["tipo"], r["data_invio"], r["data_evento"], r["reparto"],
-                         r["riepilogo"], r.get("compilato_da_nome") or r.get("compilato_da") or "",
-                         r.get("modificato_da") or "", r.get("modificato_il") or "", r["dati"]])
+        dati = vista_per(u, r["tipo"], json.loads(r["dati"]))
+        writer.writerow([r["id"], r["tipo"], E.stato_etichetta(r["tipo"], r.get("stato")), r["data_invio"],
+                         r["data_evento"], r["reparto"], r["riepilogo"],
+                         r.get("compilato_da_nome") or r.get("compilato_da") or "",
+                         r.get("modificato_da") or "", r.get("modificato_il") or "",
+                         json.dumps(dati, ensure_ascii=False)])
 
     nome = f"archivio_moduli_{adesso():%Y%m%d}.csv"
     return Response(
@@ -653,5 +857,5 @@ def esporta_csv():
 
 
 if __name__ == "__main__":
-    # Solo per prove in locale. In produzione si usa gunicorn (vedi servizio systemd).
+    # Solo per prove in locale. In produzione si usa gunicorn (vedi Dockerfile / servizio systemd).
     app.run(host="127.0.0.1", port=5000, debug=False)

@@ -16,6 +16,9 @@ Python 3.12 · Flask · gunicorn · MySQL 8.4 · Docker · reverse proxy Caddy �
 
 - **Accesso con l'utente Windows** tramite il portale Authelia (oppure login LDAP diretto, per installazioni senza Authelia)
 - **Ruoli**: gli *amministratori* vedono e gestiscono tutte le schede; i *capireparto* vedono e correggono solo quelle che hanno compilato; gli altri utenti non accedono
+- **Addestramento in due fasi** (avvio → *Termina addestramento* con data automatica) e **segnalazioni in due fasi**
+  (il caporeparto segnala, l'RSPP analizza le cause, definisce le azioni correttive e chiude)
+- **Firme a schermo** di lavoratori, addestratore, segnalante e RSPP, riportate nel PDF
 - Ogni scheda registra chi l'ha compilata e chi l'ha modificata
 - Archivio con indicatori e ricerca, **PDF** della scheda, esportazione **CSV** per Excel
 - Grafica del sistema *Atlante* degli strumenti interni Nobili, tema chiaro/scuro, utilizzabile da telefono

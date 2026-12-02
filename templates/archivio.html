@@ -18,8 +18,8 @@
 
 <div class="kpis">
   <div class="kpi"><span class="lbl">Schede totali</span><span class="val num">{{ kpi.totale }}</span><span class="sub">{{ "dall'avvio del sito" if utente.admin else "compilate da te" }}</span></div>
-  <div class="kpi"><span class="lbl">Infortuni e incidenti</span><span class="val num">{{ kpi.infortuni }}</span><span class="sub">DoAS 08-02</span></div>
-  <div class="kpi"><span class="lbl">Addestramenti</span><span class="val num">{{ kpi.addestramento }}</span><span class="sub">DoAS 02-08</span></div>
+  <div class="kpi{{ ' warn' if kpi.infortuni_aperti }}"><span class="lbl">Segnalazioni aperte</span><span class="val num">{{ kpi.infortuni_aperti }}</span><span class="sub">{{ "da analizzare e chiudere" if utente.admin else "in attesa dell'RSPP" }}</span></div>
+  <div class="kpi"><span class="lbl">Addestramenti in corso</span><span class="val num">{{ kpi.addestramenti_in_corso }}</span><span class="sub">da terminare</span></div>
   <div class="kpi"><span class="lbl">Ultimi 30 giorni</span><span class="val num">{{ kpi.recenti }}</span><span class="sub">schede inviate</span></div>
 </div>
 
@@ -27,6 +27,7 @@
   <div class="toolbar">
     <span class="seg" role="tablist">
       <a href="{{ url_for('archivio', q=testo_filtro or None) }}"{% if not tipo_filtro %} aria-current="true"{% endif %}>Tutte</a>
+      <a href="{{ url_for('archivio', tipo='aperte', q=testo_filtro or None) }}"{% if tipo_filtro == 'aperte' %} aria-current="true"{% endif %}>Aperte</a>
       <a href="{{ url_for('archivio', tipo='infortuni', q=testo_filtro or None) }}"{% if tipo_filtro == 'infortuni' %} aria-current="true"{% endif %}>Infortuni</a>
       <a href="{{ url_for('archivio', tipo='addestramento', q=testo_filtro or None) }}"{% if tipo_filtro == 'addestramento' %} aria-current="true"{% endif %}>Addestramento</a>
     </span>
@@ -42,7 +43,7 @@
   <div class="tbl-wrap">
     <table>
       <thead>
-        <tr><th class="r">N.</th><th>Riepilogo</th><th>Tipo</th><th>Data evento</th><th>Reparto</th>{% if utente.admin %}<th>Compilata da</th>{% endif %}<th>Inviata il</th></tr>
+        <tr><th class="r">N.</th><th>Riepilogo</th><th>Tipo</th><th>Stato</th>{% if utente.admin %}<th>Evento</th>{% endif %}<th>Data</th><th>Reparto</th>{% if utente.admin %}<th>Compilata da</th>{% endif %}<th>Inviata il</th></tr>
       </thead>
       <tbody>
         {% for r in righe %}
@@ -50,6 +51,8 @@
           <td class="r num muted">{{ r.id }}</td>
           <td><span class="cname"><a href="{{ url_for('dettaglio', modulo_id=r.id) }}">{{ r.riepilogo or '-' }}</a></span></td>
           <td>{% if r.tipo == 'infortuni' %}<span class="chip inf">Infortuni</span>{% else %}<span class="chip">Addestramento</span>{% endif %}</td>
+          <td><span class="pill {{ 'warn' if r.stato in ('in_corso', 'segnalata', 'in_analisi') else 'ok' }}">{{ E.stato_etichetta(r.tipo, r.stato) }}</span></td>
+          {% if utente.admin %}<td>{{ r.evento or '' }}</td>{% endif %}
           <td class="num">{{ r.data_evento|data_it }}</td>
           <td>{{ r.reparto or '' }}</td>
           {% if utente.admin %}<td>{{ r.compilato_da_nome or r.compilato_da or '' }}</td>{% endif %}

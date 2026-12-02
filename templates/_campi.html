@@ -35,3 +35,32 @@
 {% macro csrf() -%}
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 {%- endmacro %}
+
+{% macro firma(campo, titolo, nome, esistente=None) -%}
+<div class="firma" data-firma>
+  <div class="firma-testa">
+    <span class="flabel">{{ titolo }}</span>
+    <span class="firma-nome">{{ nome or '—' }}</span>
+  </div>
+  {% if esistente %}
+  <p class="hint firma-esistente">Firma già raccolta il {{ esistente.firmato_il|data_it }}{% if not esistente.valida %} su una versione precedente{% endif %}: firma di nuovo solo per sostituirla.</p>
+  {% endif %}
+  <canvas class="firma-tela" aria-label="Riquadro per la firma di {{ nome }}"></canvas>
+  <input type="hidden" name="{{ campo }}" value="">
+  <div class="firma-piede">
+    <span class="hint">Firma con il dito o con il mouse</span>
+    <button type="button" class="btn ghost sm" data-cancella>Cancella</button>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro firma_salvata(f) -%}
+<figure class="firma-vista{% if not f.valida %} superata{% endif %}">
+  <img src="data:image/png;base64,{{ f.immagine }}" alt="Firma di {{ f.nome }}">
+  <figcaption>
+    <b>{{ E.RUOLI_FIRMA.get(f.ruolo, f.ruolo) }}</b> · {{ f.nome }}<br>
+    <span class="small muted">Firmato il {{ f.firmato_il|data_it }} · raccolta da {{ f.raccolta_da }}</span>
+    {% if not f.valida %}<br><span class="small" style="color:var(--warn)">La scheda è cambiata dopo questa firma</span>{% endif %}
+  </figcaption>
+</figure>
+{%- endmacro %}

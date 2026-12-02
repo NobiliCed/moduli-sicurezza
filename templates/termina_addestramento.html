@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% import "_campi.html" as c with context %}
+{% block title %}Termina addestramento{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <span class="lbl muted eyebrow">DoAS 02-08 · scheda n. {{ riga.id }}</span>
+    <h2>Termina addestramento <span class="lt">{{ d.mansione or d.reparto }}</span></h2>
+    <p class="muted small">La data di fine viene registrata in automatico ({{ oggi|data_it if oggi else 'oggi' }}). Dopo il termine la scheda non è più modificabile, se non riaprendola da amministratore.</p>
+  </div>
+</div>
+
+{% if errore %}<div class="banner err">{{ errore }}</div>{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h3>Riepilogo</h3>
+    <a class="btn ghost sm" href="{{ url_for('modifica', modulo_id=riga.id) }}">Modifica i dati</a></div>
+  <dl class="kv">
+    <dt>Reparto / mansione</dt><dd>{{ d.reparto or '—' }} / {{ d.mansione or '—' }}</dd>
+    <dt>Lavoratori</dt><dd>{{ d.lavoratori|map(attribute='nome')|join(', ') or '—' }}</dd>
+    <dt>Ricevono</dt><dd>{{ d.contenuti|traduci('CONTENUTI') or '—' }}</dd>
+    <dt>Addestratore</dt><dd>{{ d.addestratore_nome or '—' }}</dd>
+    <dt>Per l'utilizzo di</dt><dd>{% for o in d.oggetti %}{{ o.tipo|traduci('TIPI_OGGETTO') }}{% if o.descrizione %}: {{ o.descrizione }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}—{% endfor %}</dd>
+    <dt>Dal</dt><dd>{{ d.data_inizio|data_it or '—' }}</dd>
+  </dl>
+</section>
+
+<form method="POST" action="{{ url_for('termina', modulo_id=riga.id) }}" style="display:grid;gap:24px">
+  {{ c.csrf() }}
+
+  <section class="panel">
+    <div class="panel-head"><h3>Fasi di lavoro e attività illustrate al lavoratore</h3></div>
+    {% set fasi = d.get('fasi_illustrate', {}) %}
+    {% for gruppo in ['Lavorazioni e operazioni', 'Uso corretto ed in sicurezza', 'DPI'] %}
+      <span class="flabel subhead">{{ gruppo }}</span>
+      <div class="checks wide">
+        {% for chiave, breve, estesa, g in E.FASI if g == gruppo %}
+        <label class="check"><input type="checkbox" name="{{ chiave }}"{% if fasi.get(chiave) %} checked{% endif %}> <span>{{ estesa }}</span></label>
+        {% endfor %}
+      </div>
+    {% endfor %}
+    <div class="fgrid">
+      {{ c.testo('ore_totali', 'Totale ore (minimo 40)', d, 'number', false, 'min="0" step="0.5"') }}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Esito dell'addestramento · valutazione della competenza</h3></div>
+    <span class="flabel subhead">Verifica effettuata mediante</span>
+    <div class="checks">
+      {% for valore, etichetta in E.VERIFICHE.items() %}{{ c.spunta('verifica', valore, etichetta, d) }}{% endfor %}
+    </div>
+    <span class="flabel subhead">Esito</span>
+    <div class="checks wide">
+      {% for valore, etichetta in E.ESITI.items() %}{{ c.scelta('esito', valore, etichetta, d) }}{% endfor %}
+    </div>
+    {{ c.area('prescrizioni', 'Prescrizioni / limitazioni (se presenti)', d) }}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h3>Firme</h3><span class="hint">Firma elettronica semplice · le firme mancanti restano da apporre a penna sul PDF</span></div>
+    {% if d.contenuti %}
+    <p class="small" style="margin:0">Firmando, il lavoratore conferma di aver ricevuto: <b>{{ d.contenuti|traduci('CONTENUTI') }}</b>.</p>
+    {% endif %}
+    <div class="firme">
+      {% for l in d.lavoratori %}
+        {{ c.firma('firma_lavoratore_' ~ loop.index0, 'Lavoratore', l.nome) }}
+      {% endfor %}
+      {{ c.firma('firma_addestratore', 'Addestratore', d.addestratore_nome or 'Addestratore') }}
+    </div>
+  </section>
+
+  <div class="form-foot">
+    <a class="btn ghost" href="{{ url_for('dettaglio', modulo_id=riga.id) }}">Annulla</a>
+    <span class="who">Registrato da <b>{{ utente.nome }}</b></span>
+    <button type="submit" class="btn primary">Termina addestramento</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='firma.js') }}"></script>{% endblock %}

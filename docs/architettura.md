@@ -46,6 +46,43 @@ dell'app, che verifica le credenziali direttamente su Active Directory.
 "Proprie" significa con `compilato_da` uguale al nome utente. Le schede altrui rispondono 404 (non si rivela
 che esistono); le schede storiche senza autore sono visibili solo agli amministratori.
 
+## Stati e percorsi delle schede
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "DoAS 02-08 addestramento" as A {
+        [*] --> in_corso: avvio (caporeparto o admin)
+        in_corso --> terminato: Termina addestramento\n(fasi, ore, esito, firme, data fine automatica)
+        terminato --> in_corso: Riapri (admin, annulla le firme)
+    }
+    state "DoAS 08-02 segnalazione" as S {
+        [*] --> segnalata: segnalazione (caporeparto)
+        segnalata --> in_analisi: l'RSPP compila la sua parte
+        in_analisi --> chiusa: Salva e chiudi (admin, firma RSPP)
+        segnalata --> chiusa: Salva e chiudi
+        chiusa --> in_analisi: Riapri (admin)
+    }
+```
+
+| | Caporeparto (proprie schede) | Amministratore |
+|---|---|---|
+| Addestramento in corso | modifica, termina | modifica, termina |
+| Addestramento terminato | sola lettura | riapre |
+| Segnalazione aperta | modifica la parte della segnalazione; non vede la parte RSPP | compila tutto, chiude |
+| Segnalazione chiusa | sola lettura | riapre |
+
+Parte RSPP del modulo infortuni (solo amministratori, esclusa da pagine, PDF e CSV dei capireparto):
+tipologia evento, matrice ambientale, giorni di infortunio, analisi causa prevalente, azioni correttive,
+note dell'RSPP, riferimenti aziendali, conferma di condivisione.
+
+## Firme a schermo
+
+Firma elettronica semplice: tratto disegnato con dito, penna o mouse (`static/firma.js`) e salvato come PNG
+nella tabella `firme`, con nome del firmatario, data e ora, utente che l'ha raccolta e impronta SHA-256 del
+contenuto firmato (per il segnalante solo la parte della segnalazione). Non si registrano dati biometrici
+(pressione, velocità): nessun requisito sul dispositivo. Le firme mancanti restano come riquadri vuoti nel PDF.
+
 ## Modello dati
 
 ```mermaid
@@ -62,7 +99,20 @@ erDiagram
         varchar compilato_da_nome
         varchar modificato_da
         varchar modificato_il
+        varchar stato "in_corso | terminato | segnalata | in_analisi | chiusa"
     }
+    firme {
+        int id PK
+        int modulo_id FK
+        varchar ruolo "lavoratore | addestratore | segnalante | rspp"
+        int indice "n. del lavoratore"
+        varchar nome
+        mediumtext immagine "PNG base64"
+        varchar firmato_il
+        varchar raccolta_da
+        char impronta "SHA-256 del contenuto firmato"
+    }
+    moduli ||--o{ firme : "ON DELETE CASCADE"
     amministratori {
         int id PK
         varchar username UK
